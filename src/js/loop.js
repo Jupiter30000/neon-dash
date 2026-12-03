@@ -12,6 +12,7 @@ function formatTime(s) {
 
 // Физика идёт фиксированными шагами, поэтому прыжки одинаковы на любом мониторе
 function physicsStep() {
+    const hack = typeof Hack === 'undefined' ? null : Hack;
     if (player.dead) {
         deathRespawnTimer -= FIXED_DT;
         if (deathRespawnTimer <= 0) launchLevel(activeLevel);
@@ -19,11 +20,19 @@ function physicsStep() {
     }
     if (mhState.noclip || mhState.botEnabled || mhState.frameStepper || mhState.speed !== 1) runUsedCheats = true;
     if (mhState.botEnabled) updateSmartBot();
+    hack?.beforeStep();
     player.prevX = player.x;
     player.prevY = player.y;
     stepEntityPhysics(player, FIXED_DT, isHoldingInput);
-    if (player.dead) triggerPlayerDeath();
-    else if (player.x >= activeLevel.length) completeLevel();
+    hack?.afterStep();
+    if (player.dead) {
+        triggerPlayerDeath();
+        hack?.onDeath();
+    } else if (player.x >= activeLevel.length) {
+        const finished = hack?.beforeComplete();
+        completeLevel();
+        finished?.();
+    }
 }
 
 function updateProgress() {
@@ -45,6 +54,7 @@ function gameLoop(now) {
         if (sf.y > viewH) sf.y = 0;
     }
     const frozen = gameState === 'PLAYING' && isGameFrozen();
+    const hack = typeof Hack === 'undefined' ? null : Hack;
     camShake = Math.max(0, camShake - 38 * rawDt);
     screenFlash = Math.max(0, screenFlash - 1.8 * rawDt);
 
@@ -56,6 +66,8 @@ function gameLoop(now) {
         p.life -= rawDt;
         if (p.life <= 0) particles.splice(i, 1);
     }
+
+    hack?.frame(now);
 
     if (frozen) {
         accumulator = 0;

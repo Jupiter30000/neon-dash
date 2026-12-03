@@ -11,37 +11,58 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('pointerup', (e) => releaseInput(`pointer${e.pointerId}`));
 window.addEventListener('pointercancel', (e) => releaseInput(`pointer${e.pointerId}`));
 // Свернули вкладку или переключили окно: ставим паузу и «отпускаем» кнопки
-window.addEventListener('blur', () => { releaseAllInput(); pauseGame(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+function autoPause() {
+    if (!mhState.noPauseOnBlur) pauseGame();
+}
+window.addEventListener('blur', () => { releaseAllInput(); autoPause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+
+// Tab открывает и закрывает Mega Hack на любом экране и при любом фокусе.
+// Перехват на фазе capture: ни поле ввода, ни галочка не получат клавишу, и браузер не уведёт фокус.
+const isTab = e => e.code === 'Tab' || e.key === 'Tab';
+window.addEventListener('keydown', (e) => {
+    if (!isTab(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) toggleMegaHack();
+}, true);
+window.addEventListener('keyup', (e) => {
+    if (!isTab(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+}, true);
 
 const JUMP_KEYS = ['Space', 'ArrowUp', 'KeyW'];
 
 window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
         const open = [...document.querySelectorAll('[id$="Modal"]:not(.hidden)')];
-        if (open.length) open.forEach(m => m.classList.add('hidden'));
+        // Mega Hack лежит поверх остальных окон, поэтому сначала закрывается он
+        if (open.some(m => m.id === 'megaHackModal')) toggleMegaHack();
+        else if (open.length) open.forEach(m => m.classList.add('hidden'));
         else if (gameState === 'PLAYING') togglePause();
         else goToMenu();
         return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // Галочки и ползунок Mega Hack не должны «съедать» Tab/R/пробел, а поля ввода должны получать клавиши
+    // Галочки и ползунки Mega Hack не должны «съедать» R и пробел, а поля ввода должны получать клавиши
     if (e.target?.matches?.('input:not([type="checkbox"]):not([type="range"]), select, textarea')) return;
-    const hackOpen = !document.getElementById('megaHackModal').classList.contains('hidden');
-    if (e.code === 'Tab' && (gameState === 'PLAYING' || hackOpen)) {
-        e.preventDefault();
-        toggleMegaHack();
-        return;
-    }
     if (gameState !== 'PLAYING') return;
     if (e.code === 'KeyP') {
         togglePause();
-    } else if (e.code === 'KeyR') {
+    } else if (e.code === (mhState.restartKey || 'KeyR')) {
         e.preventDefault();
-        restartCurrentLevel();
+        if (!e.repeat) restartCurrentLevel();
     } else if (e.code === 'KeyC') {
         mhState.frameStepper = true;
         mhState.stepRequested = true;
+        hackRefreshMenu();
+    } else if (e.code === 'KeyV') {
+        if (!isGameFrozen()) hackStepBack();
+    } else if (e.code === 'KeyZ' && mhState.practice) {
+        if (!e.repeat && !isGameFrozen()) hackPlaceCheckpoint();
+    } else if (e.code === 'KeyX' && mhState.practice) {
+        if (!e.repeat && !isGameFrozen()) hackRemoveCheckpoint();
     } else if (JUMP_KEYS.includes(e.code)) {
         e.preventDefault();
         if (e.repeat) return;
@@ -66,6 +87,7 @@ function parseArg(a) {
         if (!el) return;
         const args = el.dataset.args ? el.dataset.args.split('|').map(parseArg) : [];
         window[el.dataset[type]](...args);
+        if (type === 'change' && el.closest('#megaHackModal')) hackKeepFocus(el);
         // Иначе пробел в игре повторно «нажмёт» кнопку, оставшуюся в фокусе
         if (type === 'click' && el.tagName === 'BUTTON') el.blur();
     });

@@ -1,12 +1,24 @@
 'use strict';
 // Гараж и магазин иконок
 // ГАРАЖ И МАГАЗИН ИКОНОК
+const CURRENCIES = {
+    gold: { stat: 'goldCoins', icon: 'gold', words: 'золотых монет' },
+    silver: { stat: 'silverCoins', icon: 'silver', words: 'серебряных монет' },
+    orbs: { stat: 'orbs', icon: 'orb', words: 'орбов' }
+};
+let pendingSkinId = null;
+let garageAnimating = false;
+
+const priceHtml = skin => `${skin.price} ${icon(CURRENCIES[skin.currency].icon)}`;
+
 function openGarageScreen() {
     gameState = 'MENU';
     hideAllScreens();
     document.getElementById('garageScreen').classList.remove('hidden');
+    document.getElementById('garageConfirmModal').classList.add('hidden');
     document.getElementById('hudBackBtn').classList.remove('hidden');
     renderGarage();
+    animateGaragePreview();
 }
 
 function setPreviewMode(mode) {
@@ -18,75 +30,101 @@ function setGarageCategory(cat) {
     garageCategory = cat;
     previewAvatarMode = cat;
     renderGarage();
+    const grid = document.getElementById('garageSkinsGrid');
+    if (grid) grid.scrollTop = 0;
 }
 
 function renderGarage() {
-    const skinsGrid = document.getElementById('garageSkinsGrid');
+    const grid = document.getElementById('garageSkinsGrid');
     const pRow = document.getElementById('primaryColorsRow');
     const sRow = document.getElementById('secondaryColorsRow');
-    if (!skinsGrid || !pRow || !sRow) return;
+    if (!grid || !pRow || !sRow) return;
 
     document.querySelectorAll('[data-click="setGarageCategory"]').forEach(btn => {
-        btn.className = btn.dataset.args === garageCategory
-            ? 'px-2.5 py-1 rounded-lg bg-cyan-600/40 border border-cyan-400/50 font-bold text-white'
-            : 'px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 font-bold text-slate-200';
+        btn.classList.toggle('gg-tab-on', btn.dataset.args === garageCategory);
     });
 
-    const filteredSkins = ALL_SKINS.filter(s => s.cat === garageCategory);
-    skinsGrid.innerHTML = filteredSkins.map(s => {
-        const owned = userStats.unlockedSkins.includes(s.id);
-        const active = (s.cat === 'cube' && userStats.selectedSkin === s.id)
-            || (s.cat === 'ship' && userStats.selectedShipSkin === s.id)
-            || (s.cat === 'wave' && userStats.selectedWaveSkin === s.id);
-        return `
-            <button data-click="selectOrBuySkin" data-args="${s.id}" class="p-3 rounded-2xl border text-left transition ${active ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-950 border-slate-800 hover:border-slate-600'}">
-                <canvas data-skin="${s.id}" width="56" height="56" class="block mx-auto mb-1"></canvas>
-                <div class="font-bold text-xs text-white mb-1">${s.name}</div>
-                <div class="text-[11px] ${owned ? 'text-emerald-400' : 'text-amber-300'} font-bold">
-                    ${active ? '✔ Выбрано' : owned ? 'Открыто' : `Купить: ${s.price} ${s.currency === 'gold' ? '🪙' : '🥈'}`}
-                </div>
-            </button>
-        `;
+    const skins = ALL_SKINS.filter(s => s.cat === garageCategory);
+    const selected = selectedSkinFor(garageCategory);
+    const scroll = grid.scrollTop;
+    grid.innerHTML = skins.map(s => {
+        const owned = isSkinOwned(s);
+        const active = s.id === selected;
+        return `<button data-click="selectOrBuySkin" data-args="${s.id}" title="${s.name}" class="gg-card${active ? ' gg-card-on' : ''}${owned ? '' : ' gg-card-locked'}">
+            <canvas data-skin="${s.id}" width="128" height="112"></canvas>
+            <span class="gg-name">${s.name}</span>
+            <span class="gg-price">${active ? 'Выбрано' : owned ? 'Открыто' : priceHtml(s)}</span>
+        </button>`;
     }).join('');
+    grid.scrollTop = scroll;
 
     // Игрок должен видеть, за что платит, до покупки
-    skinsGrid.querySelectorAll('canvas[data-skin]').forEach(c => {
+    grid.querySelectorAll('canvas[data-skin]').forEach(c => {
         const g = c.getContext('2d');
-        g.translate(28, 30);
-        drawPlayerAvatar(g, 30, garageCategory, c.dataset.skin, userStats.primaryColor, userStats.secondaryColor, 0, 1);
+        g.scale(2, 2);
+        g.translate(32, 28);
+        drawPlayerAvatar(g, 32, garageCategory, c.dataset.skin, userStats.primaryColor, userStats.secondaryColor, 0, 1);
     });
 
-    pRow.innerHTML = NEON_COLORS.map(c => `<button data-click="setPlayerColor" data-args="primary|${c}" class="w-7 h-7 rounded-lg border-2 ${userStats.primaryColor === c ? 'border-white scale-110' : 'border-transparent'}" style="background:${c}"></button>`).join('');
-    sRow.innerHTML = NEON_COLORS.map(c => `<button data-click="setPlayerColor" data-args="secondary|${c}" class="w-7 h-7 rounded-lg border-2 ${userStats.secondaryColor === c ? 'border-white scale-110' : 'border-transparent'}" style="background:${c}"></button>`).join('');
+    const count = document.getElementById('garageCount');
+    if (count) count.textContent = `${skins.filter(isSkinOwned).length} / ${skins.length}`;
+    const wallet = document.getElementById('garageWallet');
+    if (wallet) wallet.innerHTML = Object.values(CURRENCIES).map(c => `<span class="gg-coin">${icon(c.icon)} ${userStats[c.stat] || 0}</span>`).join('');
+
+    const swatches = (which, current) => NEON_COLORS.map(c => `<button data-click="setPlayerColor" data-args="${which}|${c}" aria-label="${c}" class="gg-swatch${current === c ? ' gg-swatch-on' : ''}" style="background:${c}"></button>`).join('');
+    pRow.innerHTML = swatches('primary', userStats.primaryColor);
+    sRow.innerHTML = swatches('secondary', userStats.secondaryColor);
+    const glow = document.getElementById('garageGlowBtn');
+    if (glow) {
+        glow.textContent = avatarGlow ? 'Свечение: вкл' : 'Свечение: выкл';
+        glow.classList.toggle('gg-tab-on', avatarGlow);
+    }
     drawGaragePreview();
 }
 
-function selectOrBuySkin(skinId) {
-    const skin = ALL_SKINS.find(s => s.id === skinId);
-    if (!skin) return;
-    if (!userStats.unlockedSkins.includes(skinId)) {
-        const coins = skin.currency === 'gold' ? userStats.goldCoins : userStats.silverCoins;
-        const mark = skin.currency === 'gold' ? '🪙' : '🥈';
-        if (coins >= skin.price && !window.confirm(`Купить «${skin.name}» за ${skin.price} ${mark}?`)) return;
-        if (skin.currency === 'gold' && userStats.goldCoins >= skin.price) {
-            userStats.goldCoins -= skin.price;
-            userStats.unlockedSkins.push(skinId);
-            showToast(`Куплена иконка: ${skin.name}!`);
-        } else if (skin.currency === 'silver' && userStats.silverCoins >= skin.price) {
-            userStats.silverCoins -= skin.price;
-            userStats.unlockedSkins.push(skinId);
-            showToast(`Куплена иконка: ${skin.name}!`);
-        } else {
-            return showToast('Недостаточно монет! Проходи уровни и Map Packs.');
-        }
-    }
-    if (skin.cat === 'ship') userStats.selectedShipSkin = skinId;
-    else if (skin.cat === 'wave') userStats.selectedWaveSkin = skinId;
-    else userStats.selectedSkin = skinId;
+function equipSkin(skin) {
+    userStats[SKIN_SLOTS[skin.cat]] = skin.id;
     previewAvatarMode = skin.cat;
     saveAllData();
     updateHudCounters();
     renderGarage();
+}
+
+function selectOrBuySkin(skinId) {
+    const skin = SKIN_BY_ID.get(String(skinId));
+    if (!skin) return;
+    if (isSkinOwned(skin)) return equipSkin(skin);
+    const currency = CURRENCIES[skin.currency];
+    const have = userStats[currency.stat] || 0;
+    if (have < skin.price) return showToast(`Не хватает ${currency.words}: ${have} из ${skin.price}`);
+    pendingSkinId = skin.id;
+    document.getElementById('garageConfirmName').textContent = skin.name;
+    document.getElementById('garageConfirmPrice').innerHTML = priceHtml(skin);
+    const c = document.getElementById('garageConfirmCanvas');
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    g.save();
+    g.translate(c.width / 2, c.height / 2);
+    drawPlayerAvatar(g, 72, skin.cat, skin.id, userStats.primaryColor, userStats.secondaryColor, 0, 1);
+    g.restore();
+    document.getElementById('garageConfirmModal').classList.remove('hidden');
+}
+
+function confirmSkinPurchase() {
+    const skin = SKIN_BY_ID.get(pendingSkinId);
+    cancelSkinPurchase();
+    if (!skin || isSkinOwned(skin)) return;
+    const currency = CURRENCIES[skin.currency];
+    if ((userStats[currency.stat] || 0) < skin.price) return showToast(`Не хватает ${currency.words}`);
+    userStats[currency.stat] -= skin.price;
+    userStats.unlockedSkins.push(skin.id);
+    showToast(`Куплена иконка: ${skin.name}`);
+    equipSkin(skin);
+}
+
+function cancelSkinPurchase() {
+    pendingSkinId = null;
+    document.getElementById('garageConfirmModal').classList.add('hidden');
 }
 
 function setPlayerColor(which, hex) {
@@ -96,20 +134,45 @@ function setPlayerColor(which, hex) {
     renderGarage();
 }
 
-function drawGaragePreview() {
+function toggleAvatarGlow() {
+    avatarGlow = !avatarGlow;
+    try { localStorage.setItem('nd22_glow', avatarGlow ? '1' : '0'); } catch (e) {}
+    renderGarage();
+}
+
+function drawGaragePreview(time = 0) {
     const c = document.getElementById('garagePreviewCanvas');
     if (!c) return;
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
-    g.save();
-    g.translate(110, 110);
-    const activeSkinId = previewAvatarMode === 'ship' ? userStats.selectedShipSkin
-        : previewAvatarMode === 'wave' ? userStats.selectedWaveSkin
-        : userStats.selectedSkin;
+    const mode = previewAvatarMode;
+    const skinId = selectedSkinFor(mode);
     const title = document.getElementById('garageSkinTitle');
-    const activeSkin = ALL_SKINS.find(s => s.id === activeSkinId);
-    if (title && activeSkin) title.textContent = activeSkin.name;
-    drawPlayerAvatar(g, 84, previewAvatarMode, activeSkinId, userStats.primaryColor, userStats.secondaryColor, 0, 1);
+    const skin = SKIN_BY_ID.get(skinId);
+    if (title && skin) title.textContent = skin.name;
+
+    // Площадка под иконкой
+    g.fillStyle = userStats.primaryColor;
+    g.fillRect(20, 172, 180, 3);
+    g.globalAlpha = 0.18;
+    for (let x = 20 - (time * 60) % 30; x < 200; x += 30) g.fillRect(Math.max(20, x), 180, 16, 12);
+    g.globalAlpha = 1;
+
+    const bob = Math.sin(time * 2.6) * 5;
+    const rot = mode === 'ball' ? (time * 90) % 360 : mode === 'cube' || mode === 'spider' ? 0 : Math.sin(time * 1.7) * 8;
+    g.save();
+    g.translate(110, mode === 'spider' ? 130 : 105 + bob);
+    drawPlayerAvatar(g, 84, mode, skinId, userStats.primaryColor, userStats.secondaryColor, rot, 1, Math.floor(time * 5) % 2);
     g.restore();
 }
 
+function animateGaragePreview() {
+    if (garageAnimating) return;
+    garageAnimating = true;
+    const tick = now => {
+        if (document.getElementById('garageScreen').classList.contains('hidden')) { garageAnimating = false; return; }
+        drawGaragePreview(now / 1000);
+        requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+}

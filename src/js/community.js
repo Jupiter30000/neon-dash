@@ -48,11 +48,12 @@ function renderCommunityList() {
     }
     list.innerHTML = found.map(l => `
         <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 mb-2">
-            <div>
+            ${faceSvg(faceKey(l))}
+            <div class="flex-1 min-w-0">
                 <div class="font-bold text-xs text-white">${escapeHtml(l.name)} <span class="text-cyan-400">by ${escapeHtml(l.author)}</span></div>
-                <div class="text-[11px] text-amber-300">${l.diff} • ${l.stars} ⭐</div>
+                <div class="flex flex-wrap items-center gap-x-2 text-[11px] text-amber-300"><span>${l.diff} • ${l.stars} ${icon('star')}</span>${coinSlots(l)}${bestLabel(l)}</div>
             </div>
-            <button data-click="startLevelById" data-args="${l.id}" class="px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-black text-xs">▶ Играть</button>
+            <button data-click="startLevelById" data-args="${l.id}" class="px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-black text-xs">${icon('play')} Играть</button>
         </div>
     `).join('');
 }
@@ -60,7 +61,7 @@ function renderCommunityList() {
 async function openPublishModal(level) {
     let code;
     try { code = await LevelFormat.encode(level); }
-    catch (e) { return showToast(`❌ ${e.message}`); }
+    catch (e) { return showToast(`Ошибка: ${e.message}`); }
     const link = `${location.origin}${location.pathname}#level=${code}`;
     document.getElementById('publishLinkInput').value = link;
     const base = `https://github.com/${REPO}/issues/new?template=level.yml&title=${encodeURIComponent(`Уровень: ${level.name}`)}`;
@@ -82,7 +83,7 @@ async function copyText(text, okMessage) {
 }
 
 function copyLevelLink() {
-    copyText(document.getElementById('publishLinkInput').value, '🔗 Ссылка скопирована');
+    copyText(document.getElementById('publishLinkInput').value, 'Ссылка скопирована');
 }
 
 // Большой уровень не помещается в адрес: кладём код в буфер, игрок вставляет его в форму
@@ -100,7 +101,7 @@ async function openSharedLevel() {
         launchLevel({ ...level, id: 'shared', diff: 'По ссылке', stars: 0 });
     } catch (e) {
         history.replaceState(null, '', location.pathname + location.search);
-        showToast('❌ Ссылка на уровень повреждена');
+        showToast('Ссылка на уровень повреждена');
     }
 }
 window.addEventListener('hashchange', openSharedLevel);

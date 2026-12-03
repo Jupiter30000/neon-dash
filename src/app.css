@@ -58,3 +58,114 @@ input, textarea { user-select: text; -webkit-user-select: text; }
     #garageScreen > div > div:last-child { grid-column: auto; }
     #garagePreviewCanvas { width: 7rem; height: 7rem; }
 }
+
+/* Значки, лица сложности, монеты, сундуки */
+.ico { display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em; flex-shrink: 0; }
+[data-icon] { display: inline-block; line-height: 1; }
+.face { width: 1.75rem; height: 1.75rem; flex-shrink: 0; }
+.face-lg { width: 2.5rem; height: 2.5rem; }
+.face-xl { width: 4rem; height: 4rem; }
+.coin-slots { display: inline-flex; gap: 0.125rem; font-size: 0.95rem; }
+.best-bar { height: 4px; margin-top: 4px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+.best-bar > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #a3e635); }
+.reward-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.6rem; border-radius: 999px; background: #0f172a; border: 1px solid #334155; font-size: 0.75rem; font-weight: 800; color: #f8fafc; }
+.reward-reveal > * { animation: rewardIn 0.4s cubic-bezier(.2, 1.6, .4, 1) both; animation-delay: 0.65s; }
+.reward-reveal > *:nth-child(2) { animation-delay: 0.85s; }
+.reward-reveal > *:nth-child(3) { animation-delay: 1.05s; }
+@keyframes rewardIn { from { opacity: 0; transform: translateY(14px) scale(0.5); } to { opacity: 1; transform: none; } }
+.chest-art { width: 100%; max-width: 8rem; overflow: visible; }
+.chest-lid { transform-origin: 18px 52px; transition: transform 0.45s cubic-bezier(.2, 1.5, .4, 1) 0.5s; }
+.chest-glow { opacity: 0; transition: opacity 0.4s 0.55s; }
+.chest-ready .chest-art { animation: chestBob 1.8s ease-in-out infinite; }
+.chest-open .chest-art { animation: chestShake 0.5s linear; }
+.chest-open .chest-lid { transform: translateY(-6px) rotate(-24deg); }
+.chest-open .chest-glow { opacity: 0.55; }
+@keyframes chestBob { 50% { transform: translateY(-5px); } }
+@keyframes chestShake { 20%, 60% { transform: rotate(-7deg); } 40%, 80% { transform: rotate(7deg); } }
+@media (max-width: 640px) {
+    #periodScreen { padding-top: 6.5rem; }
+    #topHud > div:first-child { flex-wrap: wrap; justify-content: flex-end; }
+}
+@media (max-height: 480px) {
+    #periodScreen { padding-top: 3.5rem; }
+    .chest-art { max-width: 3.5rem; }
+    #chestsModal .font-display.text-xl { margin-bottom: 0.25rem; }
+    #chestReward { min-height: 0; }
+}
+
+/* Mega Hack */
+#megaHackModal { z-index: 70; }
+#megaHackModal.mh-live { background: transparent; }
+#toastBox { z-index: 80; }
+.mh-tab { padding: 0.375rem 0.75rem; border-radius: 0.75rem; background: #1e293b; color: #cbd5e1; font-size: 0.75rem; font-weight: 700; }
+.mh-tab-on { background: #e11d48; color: #fff; }
+.mh-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 0.875rem; background: #0f172a; border: 1px solid #1e293b; font-weight: 700; color: #e2e8f0; }
+.mh-check { width: 1.05rem; height: 1.05rem; flex-shrink: 0; accent-color: #e11d48; }
+.mh-cheat { margin-left: 0.25rem; padding: 0 0.3rem; border-radius: 0.375rem; background: rgba(225, 29, 72, 0.25); color: #fda4af; font-size: 0.625rem; text-transform: uppercase; }
+.mh-btn { padding: 0.45rem 0.75rem; border-radius: 0.75rem; background: #1e293b; border: 1px solid #475569; color: #e2e8f0; font-size: 0.75rem; font-weight: 700; }
+.mh-btn:hover { background: #334155; }
+.mh-overlay { position: fixed; left: 0.5rem; bottom: 0.5rem; z-index: 25; pointer-events: none; white-space: pre; font: 700 11px/1.45 ui-monospace, Menlo, monospace; color: #a7f3d0; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.mh-overlay.mh-dirty { color: #fda4af; }
+.mh-tint { position: fixed; inset: 0; z-index: 5; pointer-events: none; box-shadow: inset 0 0 60px 12px rgba(239, 68, 68, 0.75); }
+.mh-practice { position: fixed; right: 0.5rem; bottom: 0.5rem; z-index: 26; display: flex; gap: 0.5rem; }
+.mh-overlay.hidden, .mh-tint.hidden, .mh-practice.hidden { display: none; }
+body.mh-hidehud #playingHud, body.mh-hidehud #topHud > div:first-child, body.mh-hidehud #musicBtn, body.mh-hidehud #hudBackBtn { visibility: hidden; }
+body.mh-hidehud #playingHud button { visibility: hidden; }
+body.mh-hidehud #mhButton { opacity: 0.3; }
+
+/* Гараж: предпросмотр слева, прокручиваемая сетка иконок справа */
+#garageScreen .gg-panel { width: 100%; max-width: 64rem; height: 100%; max-height: 44rem; display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 0.75rem; padding: 0.75rem; border-radius: 1.5rem; background: rgba(2, 6, 23, 0.92); border: 1px solid rgba(6, 182, 212, 0.4); overflow: hidden; }
+#garageScreen .gg-panel > .gg-preview { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.75rem; min-height: 0; border-radius: 1.25rem; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(6, 182, 212, 0.3); }
+#garageScreen .gg-panel > .gg-shop { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; padding: 0.75rem; grid-column: auto; border-radius: 1.25rem; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(168, 85, 247, 0.4); }
+#garagePreviewCanvas { width: 100%; max-width: 13.75rem; height: auto; aspect-ratio: 1; min-height: 0; }
+.gg-tabs { display: flex; gap: 0.375rem; overflow-x: auto; flex-shrink: 0; }
+.gg-tab { flex-shrink: 0; padding: 0.3rem 0.65rem; border-radius: 0.6rem; background: #1e293b; border: 1px solid #475569; color: #e2e8f0; font-size: 0.75rem; font-weight: 700; }
+.gg-tab-on { background: rgba(8, 145, 178, 0.45); border-color: #22d3ee; color: #fff; }
+.gg-grid { flex: 1 1 0; min-height: 8rem; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr)); grid-auto-rows: max-content; gap: 0.5rem; padding-right: 0.25rem; }
+.gg-card { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.35rem 0.25rem; border-radius: 0.9rem; background: #020617; border: 1px solid #1e293b; }
+.gg-card:hover { border-color: #64748b; }
+.gg-card-on { background: rgba(6, 182, 212, 0.18); border-color: #22d3ee; }
+.gg-card canvas { width: 4rem; height: 3.5rem; }
+.gg-card-locked canvas { opacity: 0.85; }
+.gg-name { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.65rem; font-weight: 700; color: #fff; text-align: center; }
+.gg-price { display: flex; align-items: center; gap: 0.2rem; font-size: 0.68rem; font-weight: 800; color: #34d399; }
+.gg-card-locked .gg-price { color: #fde68a; }
+.gg-price .ico, .gg-coin .ico { width: 0.95rem; height: 0.95rem; }
+.gg-wallet { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; font-size: 0.8rem; font-weight: 800; color: #e2e8f0; }
+.gg-coin { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 800; color: #fde68a; }
+.gg-colors { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; padding-top: 0.5rem; border-top: 1px solid #1e293b; flex-shrink: 0; }
+.gg-swatches { display: flex; flex-wrap: wrap; gap: 0.25rem; max-height: 5rem; overflow-y: auto; padding: 2px; }
+.gg-swatch { width: 1.35rem; height: 1.35rem; border-radius: 0.45rem; border: 2px solid rgba(255, 255, 255, 0.12); }
+.gg-swatch-on { border-color: #fff; box-shadow: 0 0 8px #fff; }
+@media (max-width: 640px) {
+    #garageScreen .gg-panel { max-height: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 0.5rem; }
+    #garageScreen .gg-panel > .gg-preview { display: grid; grid-template-columns: 7rem 1fr; grid-template-rows: auto auto auto; align-items: center; justify-items: center; padding: 0.5rem; gap: 0.25rem 0.5rem; }
+    #garageScreen #garagePreviewCanvas { grid-row: 1 / 4; grid-column: 1; width: 7rem; height: 7rem; }
+    #garageScreen { padding: 8.25rem 0.5rem 0.5rem; }
+    #garageScreen .gg-colors { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
+    #garageScreen .gg-colors > div { min-width: 0; }
+    #garageScreen .gg-swatches { flex-wrap: nowrap; overflow-x: auto; }
+    #garageScreen .gg-swatch { flex-shrink: 0; }
+}
+@media (max-height: 480px) and (min-width: 641px) {
+    #garageScreen .gg-panel { grid-template-columns: 11rem minmax(0, 1fr); padding: 0.4rem; gap: 0.4rem; }
+    #garageScreen .gg-panel > .gg-preview { padding: 0.4rem; gap: 0.25rem; overflow-y: auto; }
+    #garageScreen #garagePreviewCanvas { width: 6rem; height: 6rem; flex-shrink: 0; }
+    #garageScreen .gg-panel > .gg-shop { padding: 0.4rem; gap: 0.3rem; overflow-y: auto; }
+    #garageScreen .gg-grid { min-height: 7.5rem; }
+    #garageScreen .gg-swatches { flex-wrap: nowrap; overflow-x: auto; }
+    #garageScreen .gg-swatch { flex-shrink: 0; }
+}
+/* Палитра редактора: строка разделов и строка инструментов, обе прокручиваются */
+#editorPalette { flex-shrink: 0; max-height: none; }
+#editorPalette > div { min-width: 0; }
+@media (max-height: 480px) {
+    #editorPalette { flex-wrap: wrap; overflow: hidden; gap: 0.25rem; }
+    #editorPalette > * { flex-shrink: 1; }
+}
+@media (max-width: 640px) {
+    #editorToolbar { flex-shrink: 0; }
+    #editorToolbar > div { flex-wrap: nowrap; overflow-x: auto; width: 100%; }
+    #editorToolbar > div > * { flex-shrink: 0; white-space: nowrap; }
+}
+.mh-row.flex-col { align-items: stretch; }

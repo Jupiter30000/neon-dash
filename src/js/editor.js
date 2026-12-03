@@ -2,34 +2,16 @@
 // =========================================================
 // 8. РЕДАКТОР УРОВНЕЙ 2.2 И МИНИ-PAINT
 // =========================================================
-const EDITOR_TOOLS = [
-    { type: 'block_dark_neon', label: '🟪 Блок Neona' },
-    { type: 'block_grad_sunset', label: '🌅 Градиент' },
-    { type: 'block_blue_pillar', label: '🔷 Колонна' },
-    { type: 'slope_45', label: '📐 Склон 45°' },
-    { type: 'spike', label: '🔺 Шип' },
-    { type: 'spike_down', label: '🔻 Шип Вниз' },
-    { type: 'orb_yellow', label: '🟡 Жёлтый Орб' },
-    { type: 'orb_pink', label: '🩷 Розовый Орб' },
-    { type: 'orb_blue', label: '🔵 Голубой Орб' },
-    { type: 'orb_green', label: '🟢 Зелёный Орб' },
-    { type: 'orb_spider', label: '🕷️ Паучий Орб' },
-    { type: 'orb_dash', label: '💠 Dash Орб' },
-    { type: 'pad_yellow', label: '🟨 Батут' },
-    { type: 'pad_pink', label: '🩷 Розовый Батут' },
-    { type: 'portal_ufo', label: '🛸 Портал НЛО' },
-    { type: 'portal_ship', label: '🚀 Портал Корабль' },
-    { type: 'portal_wave', label: '🌊 Портал Волна' },
-    { type: 'portal_ball', label: '🟣 Портал Шар' },
-    { type: 'portal_spider', label: '🕷️ Портал Паук' },
-    { type: 'portal_cube', label: '🟦 Портал Куб' },
-    { type: 'neon_orb_glow', label: '🌟 Круглый Неон' },
-    { type: 'contour_line', label: '➖ Белый Контур' },
-    { type: 'trig_pulse', label: '⚡ Pulse Trigger' },
-    { type: 'trig_color', label: '🎨 Color Trigger' },
-    { type: 'trig_zoom', label: '🔍 Zoom Trigger' },
-    { type: 'erase', label: '🧽 Ластик' }
+// Палитра по разделам: [тип, подпись]
+const EDITOR_CATEGORIES = [
+    ['blocks', 'Блоки', [['block_dark_neon', 'Неон'], ['block_grad_sunset', 'Закат'], ['block_blue_pillar', 'Колонна'], ['block_1_0', 'Классика'], ['block_ice', 'Лёд'], ['block_brick', 'Кирпич'], ['block_metal', 'Металл'], ['block_lava', 'Лава'], ['block_matrix', 'Матрица'], ['block_candy', 'Конфета'], ['block_crystal', 'Кристалл'], ['block_stone', 'Камень'], ['block_glass', 'Стекло'], ['block_circuit', 'Схема'], ['slope_45', 'Склон']]],
+    ['hazards', 'Опасности', [['spike', 'Шип'], ['spike_down', 'Шип вниз'], ['spike_small', 'Малый шип'], ['spike_small_down', 'Малый вниз'], ['saw_small', 'Пилка'], ['saw', 'Пила'], ['saw_big', 'Большая пила'], ['saw_move', 'Пила вверх-вниз'], ['saw_orbit', 'Пила по кругу'], ['saw_drop', 'Падающая пила'], ['saw_pop', 'Пила снизу'], ['block_move', 'Платформа'], ['block_drop', 'Пресс сверху'], ['block_rise', 'Пресс снизу']]],
+    ['orbs', 'Орбы и батуты', [['orb_yellow', 'Жёлтый'], ['orb_pink', 'Розовый'], ['orb_red', 'Красный'], ['orb_blue', 'Голубой'], ['orb_green', 'Зелёный'], ['orb_black', 'Чёрный'], ['orb_spider', 'Паучий'], ['orb_dash', 'Dash'], ['orb_dash_up', 'Dash вверх'], ['orb_dash_down', 'Dash вниз'], ['pad_yellow', 'Батут'], ['pad_pink', 'Розовый батут'], ['pad_red', 'Красный батут'], ['pad_blue', 'Гравибатут'], ['coin', 'Монета']]],
+    ['portals', 'Порталы', [['portal_cube', 'Куб'], ['portal_ship', 'Корабль'], ['portal_ball', 'Шар'], ['portal_ufo', 'НЛО'], ['portal_wave', 'Волна'], ['portal_spider', 'Паук'], ['speed_slow', 'x0.8'], ['speed_normal', 'x1'], ['speed_fast', 'x1.25'], ['speed_faster', 'x1.5'], ['speed_fastest', 'x1.8'], ['grav_flip', 'Гравитация вверх'], ['grav_normal', 'Гравитация вниз'], ['size_mini', 'Мини'], ['size_normal', 'Обычный размер'], ['tp_high', 'Телепорт вверх'], ['tp_low', 'Телепорт вниз']]],
+    ['decor', 'Декор', [['neon_orb_glow', 'Свечение'], ['contour_line', 'Контур'], ['neon_beam_h', 'Луч'], ['neon_beam_v', 'Луч вертикальный'], ['decor_chain', 'Цепь'], ['decor_tech_node', 'Узел'], ['decor_star', 'Звезда'], ['decor_crystal', 'Кристалл'], ['decor_lamp', 'Фонарь'], ['decor_arrow', 'Стрелка'], ['decor_cloud', 'Облако'], ['decor_torch', 'Факел'], ['decor_tree', 'Ёлка'], ['decor_snowflake', 'Снежинка'], ['decor_gear', 'Шестерня'], ['decor_planet', 'Планета'], ['decor_ring', 'Кольцо'], ['decor_bubble', 'Пузырь']]],
+    ['triggers', 'Триггеры', [['trig_pulse', 'Вспышка'], ['trig_color', 'Цвет'], ['trig_zoom', 'Зум'], ['trig_shake', 'Тряска']]]
 ];
+const THEME_NAMES = { city: 'Город', winter: 'Зима', space: 'Космос', cave: 'Пещера', sunset: 'Закат', ocean: 'Океан', lava: 'Лава', matrix: 'Матрица', candy: 'Сладости', storm: 'Шторм' };
 
 let editorObjects = [];
 let editorLength = 120;
@@ -37,6 +19,7 @@ let editorCamX = 0;
 let selectedEditorTool = 'block_dark_neon';
 let editorMultiOrb = false;
 let editorBpm = 144; // 0 — сетка выключена
+let editorTheme = 'city';
 let editorLevelId = null; // какой сохранённый уровень сейчас редактируется
 let undoStack = [];
 
@@ -46,7 +29,7 @@ function openEditorScreen() {
     hideAllScreens();
     document.getElementById('editorScreen').classList.remove('hidden');
     document.getElementById('hudBackBtn').classList.remove('hidden');
-    document.getElementById('hudBackBtn').textContent = '🏠 Меню';
+    document.getElementById('hudBackBtn').textContent = 'Меню';
     renderEditorPalette();
     fitEditorCanvas();
     scrollEditor(0);
@@ -57,10 +40,10 @@ function saveEditorDraft() {
     try {
         localStorage.setItem('nd22_draft', JSON.stringify({
             name: document.getElementById('editorLevelName').value,
-            length: editorLength, camX: editorCamX, bpm: editorBpm, id: editorLevelId, objects: editorObjects
+            length: editorLength, camX: editorCamX, bpm: editorBpm, theme: editorTheme, id: editorLevelId, objects: editorObjects
         }));
     } catch (e) {
-        showToast('⚠️ Черновик не сохраняется: нет места в браузере');
+        showToast('Черновик не сохраняется: нет места в браузере');
     }
 }
 
@@ -76,6 +59,18 @@ function loadEditorDraft() {
     editorLevelId = typeof d.id === 'string' ? d.id : null;
     if (typeof d.name === 'string') document.getElementById('editorLevelName').value = d.name.slice(0, 40);
     document.getElementById('editorBpmSelect').value = String(editorBpm);
+    setEditorThemeValue(d.theme);
+}
+
+function setEditorThemeValue(theme) {
+    editorTheme = LevelFormat.THEMES.includes(theme) ? theme : 'city';
+    document.getElementById('editorThemeSelect').value = editorTheme;
+}
+
+function setEditorTheme() {
+    setEditorThemeValue(document.getElementById('editorThemeSelect').value);
+    saveEditorDraft();
+    drawEditorCanvas();
 }
 
 function setEditorBpm() {
@@ -121,14 +116,25 @@ function fitEditorCanvas() {
 // Высота холста меняется не только вместе с окном: перенос панелей, загрузка шрифтов
 if (editorCanvas) new ResizeObserver(fitEditorCanvas).observe(editorCanvas.parentElement);
 
+let editorCategory = 'blocks';
+
+function setEditorCategory(id) {
+    editorCategory = id;
+    renderEditorPalette();
+}
+
 function renderEditorPalette() {
     const pal = document.getElementById('editorPalette');
     if (!pal) return;
-    pal.innerHTML = EDITOR_TOOLS.map(t => `
-        <button data-click="selectEditorTool" data-args="${t.type}" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border ${selectedEditorTool === t.type ? 'bg-cyan-500 text-slate-950 border-white' : 'bg-slate-900 text-slate-200 border-slate-700'}">
-            ${t.label}
-        </button>
-    `).join('');
+    const button = (action, arg, active, label, extra = '') => `<button data-click="${action}" data-args="${arg}" class="shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1 ${active ? 'bg-cyan-500 text-slate-950 border-white' : 'bg-slate-900 text-slate-200 border-slate-700'}">${extra}${label}</button>`;
+    const tools = (EDITOR_CATEGORIES.find(c => c[0] === editorCategory) || EDITOR_CATEGORIES[0])[2];
+    pal.innerHTML = `<div class="w-full flex gap-1 overflow-x-auto custom-scroll">${button('selectEditorTool', 'erase', selectedEditorTool === 'erase', 'Ластик')}${EDITOR_CATEGORIES.map(c => button('setEditorCategory', c[0], c[0] === editorCategory, c[1])).join('')}</div>
+        <div class="w-full flex gap-1 overflow-x-auto custom-scroll">${tools.map(([type, label]) => button('selectEditorTool', type, selectedEditorTool === type, label, `<canvas data-icon="1" data-type="${type}" width="24" height="24" class="w-6 h-6"></canvas>`)).join('')}</div>`;
+    for (const icon of pal.querySelectorAll('canvas[data-type]')) {
+        const type = icon.dataset.type;
+        const tall = type.startsWith('portal_') || /^(speed|grav|size|tp)_/.test(type);
+        drawWorldObject(icon.getContext('2d'), { type, x: 0, y: 0 }, tall ? 5 : 2, tall ? 24 : 22, tall ? 13 : 20);
+    }
 }
 
 function selectEditorTool(type) {
@@ -139,7 +145,7 @@ function selectEditorTool(type) {
 function toggleEditorMultiOrb() {
     editorMultiOrb = !editorMultiOrb;
     const btn = document.getElementById('multiOrbToggleBtn');
-    if (btn) btn.textContent = editorMultiOrb ? '🔁 Multi-Orb: ВКЛ' : '🔁 Multi-Orb: ВЫКЛ';
+    if (btn) btn.textContent = editorMultiOrb ? 'Multi-Orb: ВКЛ' : 'Multi-Orb: ВЫКЛ';
 }
 
 function scrollEditor(delta) {
@@ -168,7 +174,7 @@ function drawEditorCanvas() {
     const cell = editorCellSize();
     const groundY = H - cell * 1.5;
 
-    ectx.fillStyle = '#060a1c';
+    ectx.fillStyle = THEME_COLORS[editorTheme]?.[0] || '#060a1c';
     ectx.fillRect(0, 0, W, H);
 
     // Сетка
@@ -226,6 +232,9 @@ function editorTap(clientX, clientY) {
         pushUndo();
         editorObjects.splice(existingIdx, 1);
     } else {
+        if (selectedEditorTool === 'coin' && editorObjects.filter((o, i) => o.type === 'coin' && i !== existingIdx).length >= LevelFormat.MAX_COINS) {
+            return showToast(`В уровне не больше ${LevelFormat.MAX_COINS} монет`);
+        }
         pushUndo();
         const newObj = { x: gx, y: gy, type: selectedEditorTool, multi: editorMultiOrb };
         if (existingIdx !== -1) editorObjects[existingIdx] = newObj;
@@ -272,6 +281,7 @@ function buildCurrentEditorLevelObj() {
     return {
         id: editorLevelId || `custom_${Date.now()}`,
         bpm: editorBpm || undefined,
+        theme: editorTheme,
         name,
         author: userStats.nickname,
         diff: 'Custom',
@@ -290,7 +300,7 @@ function testEditorLevel() {
 function storeCustomLevel(lvl) {
     // Уровень, не прошедший проверку, пропал бы при следующей загрузке
     try { LevelFormat.validate(lvl); }
-    catch (e) { showToast(`❌ ${e.message}`); return false; }
+    catch (e) { showToast(e.message); return false; }
     const before = savedCustomLevels.slice();
     savedCustomLevels = [lvl, ...savedCustomLevels.filter(l => l.id !== lvl.id)];
     if (saveAllData()) return true;
@@ -314,7 +324,7 @@ function saveEditorLevelLocal() {
 
 function saveActiveLevelCopy() {
     const copy = { ...LevelFormat.validate(activeLevel), id: `custom_${Date.now()}`, author: userStats.nickname, diff: 'Custom', stars: 0 };
-    if (storeCustomLevel(copy)) showToast(`💾 «${copy.name}» добавлен в «Мои уровни»`);
+    if (storeCustomLevel(copy)) showToast(`«${copy.name}» добавлен в «Мои уровни»`);
 }
 
 function publishEditorLevel() {
@@ -337,6 +347,7 @@ function editSavedById(id) {
     editorBpm = found.bpm || editorBpm;
     undoStack = [];
     document.getElementById('editorBpmSelect').value = String(editorBpm);
+    setEditorThemeValue(found.theme);
     document.getElementById('editorLevelName').value = found.name;
     openEditorScreen();
     saveEditorDraft();

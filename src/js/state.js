@@ -43,7 +43,18 @@ let userStats = {
     secondaryColor: '#d946ef',
     completedIds: [],
     claimedMapPacks: [],
-    chestDays: {}
+    chestDays: {}, // старые сохранения: сундуки раз в день, больше не используется
+    selectedBallSkin: 'ball_classic',
+    selectedUfoSkin: 'ufo_classic',
+    selectedSpiderSkin: 'spider_classic',
+    orbs: 0,
+    chestOpenedAt: {}, // { silver|gold: время открытия, мс }
+    levelCoins: {}, // { id уровня: [номера собранных секретных монет по порядку x] }
+    levelBest: {}, // { id уровня: лучший процент }
+    periodClaims: {}, // { daily|weekly: [номера периодов с полученной наградой] }
+    periodWins: {},
+    claimedQuests: [],
+    chestsOpened: 0
 };
 
 let mhState = {
@@ -73,7 +84,8 @@ function showToast(msg) {
     box.textContent = msg;
     box.style.opacity = '1';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { box.style.opacity = '0'; }, 2400);
+    // Длинное сообщение с наградами нужно успеть прочитать
+    toastTimer = setTimeout(() => { box.style.opacity = '0'; }, Math.min(6000, 2400 + Math.max(0, msg.length - 40) * 45));
 }
 
 // Возвращает false, если браузер не дал записать: тогда нельзя говорить игроку «сохранено»
@@ -83,7 +95,7 @@ function saveAllData() {
         localStorage.setItem('nd22_custom', JSON.stringify(savedCustomLevels));
         return true;
     } catch (e) {
-        showToast('⚠️ Не удалось сохранить: хранилище браузера переполнено или отключено');
+        showToast('Не удалось сохранить: хранилище браузера переполнено или отключено');
         return false;
     }
 }
@@ -99,9 +111,10 @@ function loadAllData() {
         for (const [key, def] of Object.entries(userStats)) {
             const val = st[key];
             if (val === undefined || val === null) continue;
-            if (Array.isArray(def) ? Array.isArray(val) : typeof val === typeof def) userStats[key] = val;
+            if (Array.isArray(def) ? Array.isArray(val) : typeof val === typeof def && !Array.isArray(val)) userStats[key] = val;
         }
     }
+    cleanEconomy();
     const hex = /^#[0-9a-f]{6}$/i;
     if (!hex.test(userStats.primaryColor)) userStats.primaryColor = '#22d3ee';
     if (!hex.test(userStats.secondaryColor)) userStats.secondaryColor = '#d946ef';
@@ -118,11 +131,29 @@ function loadAllData() {
     }
 }
 
+// Числа и словари из сохранения: выбрасываем то, что не имеет смысла
+function cleanEconomy() {
+    for (const key of ['stars', 'goldCoins', 'silverCoins', 'orbs', 'chestsOpened']) {
+        if (!Number.isFinite(userStats[key]) || userStats[key] < 0) userStats[key] = 0;
+    }
+    const filterMap = (map, fix) => Object.fromEntries(Object.entries(map).flatMap(([k, v]) => {
+        const clean = fix(v);
+        return clean === undefined ? [] : [[k, clean]];
+    }));
+    const ints = v => (Array.isArray(v) ? [...new Set(v.filter(Number.isInteger))] : undefined);
+    userStats.chestOpenedAt = filterMap(userStats.chestOpenedAt, v => (Number.isFinite(v) ? v : undefined));
+    userStats.levelCoins = filterMap(userStats.levelCoins, v => ints(v)?.filter(i => i >= 0 && i < 3));
+    userStats.levelBest = filterMap(userStats.levelBest, v => (Number.isFinite(v) ? Math.min(100, Math.max(0, Math.floor(v))) : undefined));
+    userStats.periodClaims = filterMap(userStats.periodClaims, ints);
+    userStats.periodWins = filterMap(userStats.periodWins, v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined));
+}
+
 // Вторая вкладка с игрой не должна затирать прогресс первой
 window.addEventListener('storage', (e) => {
     if (e.key !== 'nd22_stats' && e.key !== 'nd22_custom') return;
     loadAllData();
     updateHudCounters();
+    refreshEconomyViews();
 });
 
 function updateHudCounters() {
@@ -134,10 +165,12 @@ function updateHudCounters() {
     if (stars) stars.textContent = userStats.stars;
     if (gold) gold.textContent = userStats.goldCoins;
     if (silver) silver.textContent = userStats.silverCoins;
+    const orbs = document.getElementById('hudOrbs');
+    if (orbs) orbs.textContent = userStats.orbs;
 
     const qBot = document.getElementById('quickBotBtn');
     if (qBot) {
-        qBot.textContent = mhState.botEnabled ? '🤖 БОТ: ВКЛ' : '🤖 БОТ: ВЫКЛ';
+        qBot.innerHTML = `${icon('bot')} ${mhState.botEnabled ? 'БОТ: ВКЛ' : 'БОТ: ВЫКЛ'}`;
         qBot.className = mhState.botEnabled
             ? 'neon-btn px-3 py-1.5 rounded-2xl bg-emerald-600 border border-emerald-300 text-xs font-extrabold text-white shadow-lg'
             : 'neon-btn px-3 py-1.5 rounded-2xl bg-slate-900/90 border border-fuchsia-400/50 text-xs font-extrabold text-fuchsia-300 shadow-lg';

@@ -5,8 +5,10 @@
 let paused = false;
 const heldSources = new Set(); // пальцы и клавиши, которые сейчас «держат» прыжок
 
+// С включённой настройкой «игра идёт под меню» окно Mega Hack игру не останавливает
 function isModalOpen() {
-    return !!document.querySelector('[id$="Modal"]:not(.hidden)');
+    const skip = mhState.liveMenu ? ':not(#megaHackModal)' : '';
+    return !!document.querySelector(`[id$="Modal"]:not(.hidden)${skip}`);
 }
 
 // Игра стоит на паузе или поверх неё открыто окно
@@ -15,10 +17,12 @@ function isGameFrozen() {
 }
 
 function pressInput(source) {
-    if (gameState !== 'PLAYING' || isGameFrozen()) return;
+    // Пока играет бот, кнопкой управляет только он
+    if (gameState !== 'PLAYING' || isGameFrozen() || mhState.botEnabled) return;
     heldSources.add(source);
     isHoldingInput = true;
     handleActionPress(false);
+    if (typeof hackCountClick === 'function') hackCountClick();
 }
 
 function releaseInput(source) {
@@ -61,8 +65,14 @@ function startRhythmLevel() {
 
 function updateExitLabels() {
     const toEditor = !!activeLevel?.fromEditor;
-    document.getElementById('hudBackBtn').textContent = toEditor ? '🛠️ В редактор' : '🏠 Меню';
-    document.getElementById('pauseExitBtn').textContent = toEditor ? '🛠️ Вернуться в редактор' : '🏠 Выйти в меню';
+    setIconLabel('hudBackBtn', toEditor ? 'tools' : 'home', toEditor ? 'В редактор' : 'Меню');
+    setIconLabel('pauseExitBtn', toEditor ? 'tools' : 'home', toEditor ? 'Вернуться в редактор' : 'Выйти в меню');
+}
+
+function setIconLabel(id, name, text) {
+    const el = document.getElementById(id);
+    if (typeof icon === 'function') el.innerHTML = `${icon(name)} ${text}`;
+    else el.textContent = text;
 }
 
 // Из теста редактора возвращаемся в редактор, из остальных мест — в меню

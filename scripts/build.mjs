@@ -8,7 +8,7 @@ import LevelFormat from '../src/js/level-format.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const at = (...p) => path.join(root, ...p);
-const dist = at('dist');
+const dist = process.env.DIST || at('dist');
 const pkg = JSON.parse(fs.readFileSync(at('package.json'), 'utf8'));
 const repo = process.env.GITHUB_REPOSITORY || pkg.config.repo;
 if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`Bad repository: ${repo}`);
