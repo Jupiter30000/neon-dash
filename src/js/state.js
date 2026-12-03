@@ -30,25 +30,6 @@ const DEMON_RANKS = [
     'Mega Demon', 'Super Demon', 'Ultra Demon', 'Final Boss'
 ];
 
-const ALL_SKINS = [
-    { id: 'xmas_gift', cat: 'cube', name: '🎄 Новогодний Подарок', price: 0, currency: 'gold' },
-    { id: 'classic', cat: 'cube', name: '🟦 Неон Классик', price: 0, currency: 'gold' },
-    { id: 'neon_eye', cat: 'cube', name: '👁️ Кибер-Визор', price: 10, currency: 'silver' },
-    { id: 'cyber_core', cat: 'cube', name: '⚛️ Неон-Ядро', price: 5, currency: 'gold' },
-    { id: 'prism_neon', cat: 'cube', name: '💠 Неон-Призма', price: 12, currency: 'gold' },
-    { id: 'crown_king', cat: 'cube', name: '👑 Неон-Корона', price: 25, currency: 'gold' },
-    { id: 'ship_classic', cat: 'ship', name: '🚀 Неон Истребитель', price: 0, currency: 'gold' },
-    { id: 'ship_cyber', cat: 'ship', name: '🛸 Кибер-Шаттл', price: 8, currency: 'silver' },
-    { id: 'ship_dragon', cat: 'ship', name: '🐉 Звёздный Крейсер', price: 10, currency: 'gold' },
-    { id: 'ship_xmas', cat: 'ship', name: '🎄 Сани Санты', price: 0, currency: 'gold' },
-    { id: 'wave_classic', cat: 'wave', name: '🌊 Неон Дротик', price: 0, currency: 'gold' },
-    { id: 'wave_blade', cat: 'wave', name: '⚔️ Двойной Клинок', price: 8, currency: 'silver' },
-    { id: 'wave_prism', cat: 'wave', name: '💎 Кристалл-Стрела', price: 10, currency: 'gold' },
-    { id: 'wave_xmas', cat: 'wave', name: '❄️ Ледяная Сосулька', price: 0, currency: 'gold' }
-];
-
-const NEON_COLORS = ['#22d3ee', '#d946ef', '#f43f5e', '#10b981', '#facc15', '#3b82f6', '#a855f7', '#ffffff'];
-
 let userStats = {
     nickname: 'NeonPlayer',
     stars: 0,

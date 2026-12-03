@@ -10,23 +10,6 @@ function formatTime(s) {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function completeLevel() {
-    const lvl = activeLevel;
-    let message = '🎉 Уровень пройден!';
-    if (runUsedCheats) {
-        message = '🎉 Пройдено с читами: награда не начисляется';
-    } else if (lvl.rewarded && !userStats.completedIds.includes(lvl.id)) {
-        userStats.completedIds.push(lvl.id);
-        userStats.stars += lvl.stars;
-        userStats.goldCoins += 1;
-        saveAllData();
-        updateHudCounters();
-        message = `🎉 Уровень пройден! +${lvl.stars} ⭐ и +1 🪙`;
-    }
-    showToast(message);
-    exitLevel();
-}
-
 // Физика идёт фиксированными шагами, поэтому прыжки одинаковы на любом мониторе
 function physicsStep() {
     if (player.dead) {
