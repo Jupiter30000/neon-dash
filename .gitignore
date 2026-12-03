@@ -1,0 +1,5 @@
+node_modules
+dist
+.DS_Store
+# Исходный одностраничный оригинал: содержит пароль в коде и не должен попадать в публичный репозиторий
+neon_dash_rhythm_platformer_editor.html
