@@ -54,7 +54,7 @@ function load() {
         const showToast = () => { completions++; };
         const goToMenu = () => { gameState = 'MENU'; activeLevel = null; player = null; releaseAllInput(); };
         const openEditorScreen = goToMenu;
-        ${['level-format', 'physics', 'loop', 'session', 'rhythm-level', 'music'].map(read).join('\n').replace("if (typeof module !== 'undefined') module.exports = LevelFormat;", '')}
+        ${['level-format', 'physics', 'rewards', 'loop', 'session', 'rhythm-level', 'music'].map(read).join('\n').replace("if (typeof module !== 'undefined') module.exports = LevelFormat;", '')}
         globalThis.api = {
             level: RHYTHM_LEVEL, arrange: Music.arrange,
             launch: () => launchLevel(RHYTHM_LEVEL), step: () => physicsStep(),
