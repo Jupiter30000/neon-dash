@@ -93,6 +93,18 @@ function parseArg(a) {
     });
 });
 
+// Офлайн-режим. Открытая страница остаётся на старой версии, пока её не перезагрузят: говорим об этом
+function registerOffline() {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (had) showToast('Игра обновилась. Перезагрузите страницу, чтобы играть в новую версию');
+    });
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+        // Вкладку могут держать открытой днями: при возвращении в неё проверяем, нет ли новой версии
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+}
+
 // =========================================================
 // 10. ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ
 // =========================================================
@@ -104,7 +116,5 @@ window.addEventListener('load', () => {
     goToMenu();
     requestAnimationFrame(gameLoop);
     loadCommunityLevels().then(openSharedLevel);
-    if ('serviceWorker' in navigator && location.protocol === 'https:') {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
+    if ('serviceWorker' in navigator && location.protocol === 'https:') registerOffline();
 });

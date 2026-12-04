@@ -53,7 +53,7 @@ function renderCommunityList() {
                 <div class="font-bold text-xs text-white">${escapeHtml(l.name)} <span class="text-cyan-400">by ${escapeHtml(l.author)}</span></div>
                 <div class="flex flex-wrap items-center gap-x-2 text-[11px] text-amber-300"><span>${l.diff} • ${l.stars} ${icon('star')}</span>${coinSlots(l)}${bestLabel(l)}</div>
             </div>
-            <button data-click="startLevelById" data-args="${l.id}" class="px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-black text-xs">${icon('play')} Играть</button>
+            <button data-click="startLevelById" data-args="${l.id}" class="px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-black text-xs">Играть</button>
         </div>
     `).join('');
 }

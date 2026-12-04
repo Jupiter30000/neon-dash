@@ -10,7 +10,8 @@ function formatTime(s) {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-// Физика идёт фиксированными шагами, поэтому прыжки одинаковы на любом мониторе
+// Физика идёт фиксированными шагами, поэтому прыжки одинаковы на любом мониторе.
+// false — шаг не сделан: бот ещё ищет путь, и игра его ждёт
 function physicsStep() {
     const hack = typeof Hack === 'undefined' ? null : Hack;
     if (player.dead) {
@@ -18,8 +19,8 @@ function physicsStep() {
         if (deathRespawnTimer <= 0) launchLevel(activeLevel);
         return;
     }
-    if (mhState.noclip || mhState.botEnabled || mhState.frameStepper || mhState.speed !== 1) runUsedCheats = true;
-    if (mhState.botEnabled) updateSmartBot();
+    if (mhState.noclip || mhState.botEnabled || mhState.macroPlay || mhState.frameStepper || mhState.speed !== 1) runUsedCheats = true;
+    if (mhState.botEnabled && updateSmartBot() === false) return false;
     hack?.beforeStep();
     player.prevX = player.x;
     player.prevY = player.y;
@@ -68,6 +69,8 @@ function gameLoop(now) {
     }
 
     hack?.frame(now);
+    if (typeof Bot !== 'undefined') Bot.frameStart();
+    let waiting = false;
 
     if (frozen) {
         accumulator = 0;
@@ -80,7 +83,11 @@ function gameLoop(now) {
             accumulator += rawDt * mhState.speed;
             while (accumulator >= FIXED_DT && gameState === 'PLAYING') {
                 accumulator -= FIXED_DT;
-                physicsStep();
+                if (physicsStep() === false) {
+                    // Не копим долг по времени: иначе после раздумий игра рванёт вперёд
+                    accumulator = 0;
+                    waiting = true;
+                }
             }
         }
         updateProgress();
@@ -88,6 +95,6 @@ function gameLoop(now) {
         accumulator = 0;
     }
 
-    renderScene(now / 1000, mhState.frameStepper || frozen ? 1 : accumulator / FIXED_DT);
+    renderScene(now / 1000, mhState.frameStepper || frozen || waiting ? 1 : accumulator / FIXED_DT);
     requestAnimationFrame(gameLoop);
 }

@@ -324,6 +324,35 @@ const SHIP_TABLE = [
     ['ship_orca', 'Косатка', 'beetle', 'stripe'], ['ship_scout', 'Разведчик', 'boat', 'topfin'], ['ship_blade', 'Скальпель', 'fang', 'stripe'],
     ['ship_anvil', 'Таран', 'hammer', 'engine'], ['ship_dot', 'Точка полёта', 'capsule', 'square']
 ];
+// Каждый из этих корпусов принадлежит одной иконке: силуэты не повторяются
+const SHIP_UNIQUE = [
+    ['ship_swept', 'Стреловидный', 'lights', [[-0.9, -0.85], [-0.2, -0.25], [1.35, 0.05], [-0.2, 0.35], [-0.9, 0.9], [-0.55, 0.05]]],
+    ['ship_sub', 'Подлодка', 'port', [[-1.05, 0], [-0.7, -0.25], [-0.25, -0.25], [-0.2, -0.8], [0.3, -0.8], [0.35, -0.25], [0.8, -0.25], [1.25, 0.12], [0.8, 0.58], [-0.7, 0.58]]],
+    ['ship_ladle', 'Черпак', 'stripe', [[-1.15, -0.12], [0.05, -0.12], [0.3, -0.58], [0.95, -0.58], [1.35, 0.03], [0.95, 0.62], [0.3, 0.62], [0.05, 0.26], [-1.15, 0.26]]],
+    ['ship_biplane', 'Этажерка', 'square', [[-0.95, -0.8], [0.65, -0.8], [0.55, -0.52], [0.15, -0.52], [0.15, -0.2], [1.25, -0.05], [1.25, 0.32], [0.15, 0.42], [0.15, 0.58], [0.55, 0.58], [0.65, 0.85], [-0.95, 0.85], [-0.85, 0.58], [-0.45, 0.58], [-0.45, -0.52], [-0.85, -0.52]]],
+    ['ship_pincer', 'Клешня', 'square', [[-0.95, -0.5], [0.85, -0.9], [1.35, -0.38], [0.55, -0.3], [0.4, 0.05], [0.55, 0.42], [1.35, 0.5], [0.85, 0.92], [-0.95, 0.58]]],
+    ['ship_rocket', 'Ракета', 'port', [[-1.1, -0.85], [-0.45, -0.34], [0.65, -0.34], [1.4, 0.06], [0.65, 0.46], [-0.45, 0.46], [-1.1, 0.92], [-0.8, 0.06]]],
+    ['ship_bat', 'Нетопырь', 'eye', [[-1.15, -0.9], [-0.68, -0.45], [-0.46, -0.82], [-0.16, -0.35], [0.14, -0.62], [0.45, -0.22], [1.35, 0.12], [0.6, 0.5], [-0.95, 0.5], [-0.7, 0]]],
+    ['ship_whale', 'Кит', 'eye', [[-1.2, -0.7], [-0.82, -0.18], [-0.4, -0.5], [0.55, -0.6], [1.18, -0.24], [1.3, 0.28], [0.88, 0.66], [-0.3, 0.6], [-0.82, 0.22], [-1.2, 0.4], [-0.98, -0.12]]],
+    ['ship_lance', 'Пика', 'lights', [[-1.15, -0.95], [-0.65, -0.95], [-0.3, -0.1], [1.5, 0.12], [-0.3, 0.4], [-1.15, 0.4]]],
+    ['ship_pod', 'Батискаф', 'port', [[-0.82, -0.32], [-0.42, -0.76], [0.35, -0.76], [0.76, -0.32], [1.35, 0.06], [0.76, 0.44], [0.35, 0.82], [-0.42, 0.82], [-0.82, 0.44]]],
+    ['ship_fork', 'Вилы', 'lights', [[-0.95, -0.65], [1.3, -0.72], [0.7, -0.38], [0.1, -0.3], [0.1, -0.1], [1.45, 0.05], [0.1, 0.22], [0.1, 0.42], [0.7, 0.5], [1.3, 0.82], [-0.95, 0.74]]],
+    ['ship_stairs', 'Ступени', 'square', [[-1.05, -0.75], [-0.45, -0.75], [-0.45, -0.42], [0.12, -0.42], [0.12, -0.1], [0.68, -0.1], [0.68, 0.2], [1.3, 0.2], [1.3, 0.62], [-1.05, 0.62]]],
+    ['ship_sail', 'Парусник', 'stripe', [[-1.1, 0.55], [-0.4, -0.9], [-0.02, -0.9], [0.35, -0.12], [1.4, 0.36], [1.2, 0.62]]],
+    ['ship_piranha', 'Пиранья', 'eye', [[-1.2, -0.75], [-0.65, -0.18], [-0.12, -0.52], [0.22, -0.95], [0.46, -0.48], [0.98, -0.28], [1.35, 0.1], [0.62, 0.16], [1.12, 0.38], [0.2, 0.62], [-0.65, 0.3], [-1.2, 0.75]]],
+    ['ship_bone', 'Гантель', 'zigzag', [[-1, -0.72], [-0.38, -0.72], [0.02, -0.2], [0.45, -0.72], [1.05, -0.55], [1.38, 0.05], [1.05, 0.65], [0.45, 0.78], [0.02, 0.32], [-0.38, 0.78], [-1, 0.72]]],
+    ['ship_zap', 'Разряд', 'square', [[-1.15, -0.28], [-0.15, -0.9], [0.05, -0.32], [0.68, -0.66], [1.42, 0.14], [0.45, 0.14], [0.2, 0.8], [-0.35, 0.34], [-1.1, 0.68]]],
+    ['ship_helm', 'Шлем', 'visor', [[-1, 0.6], [-0.95, -0.1], [-0.58, -0.6], [0, -0.82], [0.58, -0.6], [0.92, -0.14], [1.42, 0.22], [1.42, 0.6]]],
+    ['ship_chisel', 'Долото', 'lights', [[-1.05, -0.65], [1.38, -0.65], [0.55, 0.12], [1, 0.65], [-0.65, 0.65], [-1.05, 0.3], [-0.55, 0]]],
+    ['ship_scorpion', 'Скорпион', 'eye', [[-0.95, 0.6], [-1.18, -0.38], [-0.68, -0.95], [0.12, -0.95], [0.4, -0.52], [-0.1, -0.5], [-0.55, -0.55], [-0.6, -0.14], [0.75, -0.1], [1.4, 0.26], [0.9, 0.66]]],
+    ['ship_booms', 'Двухбалочник', 'dome', [[-1.1, -0.82], [0.4, -0.82], [0.4, -0.56], [-0.3, -0.48], [-0.1, -0.24], [0.78, -0.24], [1.32, 0.08], [0.78, 0.4], [-0.1, 0.4], [-0.3, 0.64], [0.4, 0.72], [0.4, 0.96], [-1.1, 0.96], [-0.75, 0.08]]],
+    ['ship_crescent', 'Серп', 'square', [[-0.95, -0.95], [0.15, -0.86], [0.92, -0.45], [1.38, 0.14], [0.96, 0.7], [0.08, 0.92], [-0.95, 0.96], [-0.45, 0.55], [-0.4, 0.1], [-0.45, -0.45]]],
+    ['ship_steamer', 'Пароход', 'lights', [[-1.12, -0.14], [-0.8, -0.14], [-0.8, -0.88], [-0.42, -0.88], [-0.42, -0.14], [0.06, -0.14], [0.06, -0.58], [0.44, -0.58], [0.44, -0.14], [1.38, -0.14], [0.92, 0.62], [-0.88, 0.62]]]
+];
+for (const [id, name, deco, hull] of SHIP_UNIQUE) {
+    SHIP_HULLS[id] = hull;
+    SHIP_TABLE.push([id, name, id, deco]);
+}
 const SHIP_LOOKS = Object.fromEntries(SHIP_TABLE.map(([id, , hull, deco]) => [id, { hull, deco }]));
 
 function drawLookShip(g, half, look, p, s) {
@@ -336,7 +365,45 @@ function drawLookShip(g, half, look, p, s) {
 }
 
 // ---------- шары ----------
-function ballShell(g, kind, p) {
+// Шар с произвольным краем: радиус как функция угла
+function uProfile(g, steps, radius, fill) {
+    uPoly(g, Array.from({ length: steps }, (_, i) => {
+        const a = i / steps * Math.PI * 2, r = radius(a, i);
+        return [Math.cos(a) * r, Math.sin(a) * r];
+    }), fill);
+}
+function uKnobs(g, n, distance, r, body, p, s) {
+    for (const [x, y] of uNgon(n, distance)) uDisc(g, x, y, r, s, true);
+    uDisc(g, 0, 0, body, p, true);
+}
+const petals = (n, base, depth) => a => base + depth * Math.abs(Math.sin(a * n / 2));
+const BALL_SHELLS = {
+    star6: (g, p) => uPoly(g, uStar(6, 1.14, 0.76), p),
+    star9: (g, p) => uPoly(g, uStar(9, 1.12, 0.82), p),
+    sun: (g, p) => uPoly(g, uStar(16, 1.14, 0.84), p),
+    thorn: (g, p) => uPoly(g, uStar(4, 1.25, 0.72), p),
+    flower5: (g, p) => uProfile(g, 80, petals(5, 0.76, 0.34), p),
+    flower8: (g, p) => uProfile(g, 96, petals(8, 0.84, 0.24), p),
+    clover3: (g, p, s) => uKnobs(g, 3, 0.55, 0.55, 0.62, p, p),
+    clover4: (g, p) => uProfile(g, 80, petals(4, 0.62, 0.5), p),
+    knobs: (g, p, s) => uKnobs(g, 8, 0.92, 0.2, 0.84, p, s),
+    moons: (g, p, s) => uKnobs(g, 3, 0.98, 0.26, 0.76, p, s),
+    cog6: (g, p) => uProfile(g, 48, (a, i) => (i % 8 < 4 ? 1.12 : 0.82), p),
+    cog12: (g, p) => uProfile(g, 72, (a, i) => (i % 6 < 3 ? 1.06 : 0.88), p),
+    fins: (g, p) => uProfile(g, 80, (a, i) => 0.76 + (i % 20) / 20 * 0.42, p),
+    claws: (g, p) => uProfile(g, 90, (a, i) => 0.7 + Math.pow((i % 30) / 30, 3) * 0.55, p),
+    blades: (g, p) => uProfile(g, 96, (a, i) => 1.12 - (i % 16) / 16 * 0.36, p),
+    triangle: (g, p) => uProfile(g, 60, a => 0.96 + 0.2 * Math.cos(3 * a), p),
+    squircle: (g, p) => uProfile(g, 64, a => 0.9 / Math.pow(Math.pow(Math.cos(a), 4) + Math.pow(Math.sin(a), 4), 0.25), p),
+    pentagon: (g, p) => uPoly(g, uNgon(5, 1.1), p),
+    plusShape: (g, p) => uPoly(g, [[-0.46, -1.08], [0.46, -1.08], [0.46, -0.46], [1.08, -0.46], [1.08, 0.46], [0.46, 0.46], [0.46, 1.08], [-0.46, 1.08], [-0.46, 0.46], [-1.08, 0.46], [-1.08, -0.46], [-0.46, -0.46]], p),
+    needles: (g, p, s) => { for (const [x, y] of uNgon(10, 1.18)) uLine(g, [[0, 0], [x, y]], '#ffffff', 0.12); uDisc(g, 0, 0, 0.84, p, true); },
+    bumps: (g, p) => uProfile(g, 96, a => 0.92 + 0.13 * Math.pow(Math.abs(Math.cos(3 * a)), 0.3), p),
+    notch: (g, p) => uProfile(g, 80, (a, i) => (i % 20 < 5 ? 0.66 : 1.02), p),
+    wavy: (g, p) => uProfile(g, 120, a => 0.95 + 0.11 * Math.sin(11 * a), p)
+};
+function ballShell(g, kind, p, s) {
+    if (BALL_SHELLS[kind]) return BALL_SHELLS[kind](g, p, s);
     if (kind === 'round') return uDisc(g, 0, 0, 0.94, p, true);
     if (kind === 'dark') { uDisc(g, 0, 0, 0.94, INK, true); return uArc(g, 0, 0, 0.78, 0, 7, p, 0.16); }
     if (kind === 'oct') return uPoly(g, uNgon(8, 0.98, Math.PI / 8), p);
@@ -364,6 +431,17 @@ const BALL_TABLE = [
     ['ball_ninja', 'Клинки', 'oct', 'shuriken', 'S', 'W'], ['ball_gear', 'Звено', 'saw', 'hex', 'S', 'W'], ['ball_rim', 'Диск', 'dark', 'wheel'],
     ['ball_face', 'Колобот', 'round', 'grin', 'S', 'P'], ['ball_snow', 'Ледяной шар', 'hex', 'snow', 'W', 'S']
 ];
+// [id, название, силуэт, узор]: у каждого свой край
+BALL_TABLE.push(
+    ['ball_starfish', 'Морская звезда', 'star6', 'dots'], ['ball_nova', 'Новая', 'star9', 'disc', 'S', 'W'], ['ball_sun', 'Солнце', 'sun', 'grin', 'S', 'P'],
+    ['ball_caltrop', 'Колючка', 'thorn', 'diamond', 'S', 'W'], ['ball_flower', 'Цветок', 'flower5', 'disc', 'S', 'W'], ['ball_daisy', 'Ромашка', 'flower8', 'ring', 'W', 'S'],
+    ['ball_clover', 'Клевер', 'clover3', 'dot', 'S', 'W'], ['ball_quatro', 'Четырёхлистник', 'clover4', 'cross', 'S', 'W'], ['ball_bearing', 'Шестерик', 'knobs', 'hex', 'S', 'W'],
+    ['ball_moons', 'Луны', 'moons', 'moon', 'S', 'W'], ['ball_cog', 'Крупная шестерня', 'cog6', 'target', 'S', 'W'], ['ball_chrono', 'Хронометр', 'cog12', 'hourglass', 'S', 'W'],
+    ['ball_turbine', 'Турбина', 'fins', 'spiral', 'S', 'W'], ['ball_talon', 'Когти', 'claws', 'cyclops', 'S', 'W'], ['ball_ripper', 'Резак', 'blades', 'angry', 'S', 'W'],
+    ['ball_trigon', 'Треугольник Рёло', 'triangle', 'triangle', 'S', 'W'], ['ball_cushion', 'Подушка', 'squircle', 'grid4', 'S', 'W'], ['ball_penta', 'Пятиугольник', 'pentagon', 'star5', 'S', 'W'],
+    ['ball_cross', 'Крестовина', 'plusShape', 'spokes3'], ['ball_urchin', 'Морской ёж', 'needles', 'peek', 'S', 'W'], ['ball_bubble', 'Гроздь', 'bumps', 'atom', 'S', 'W'],
+    ['ball_keys', 'Выемки', 'notch', 'quarters'], ['ball_ripple', 'Рябь', 'wavy', 'swirl']
+);
 const BALL_LOOKS = Object.fromEntries(BALL_TABLE.map(([id, , shell, pat, c, d]) => [id, { shell, pat, c, d }]));
 
 function drawBallSkin(g, half, skin, p, s) {
@@ -371,7 +449,7 @@ function drawBallSkin(g, half, skin, p, s) {
     g.save();
     g.scale(half, half);
     if (look) {
-        ballShell(g, look.shell, p);
+        ballShell(g, look.shell, p, s);
         if (BALL_PATTERNS[look.pat]) BALL_PATTERNS[look.pat](g, p, s);
         else { g.scale(0.82, 0.82); EMBLEMS[look.pat](g, lookColor(look.c, p, s), lookColor(look.d, p, s)); }
     } else {
@@ -415,6 +493,36 @@ const UFO_TABLE = [
     ['ufo_dash', 'Гонщик', 'bubble', 'diamond', 'chevrons'], ['ufo_spider', 'Шагоход', 'box', 'legs', 'squares'], ['ufo_cup', 'Чашка', 'bubble', 'bowl', 'big'],
     ['ufo_prism', 'Призма', 'tall', 'diamond', 'dots'], ['ufo_deck', 'Палуба', 'peak', 'slab', 'chevrons'], ['ufo_queen', 'Матка', 'antenna', 'hexa', 'teeth']
 ];
+Object.assign(UFO_DOMES, {
+    horns: (g, s) => { g.beginPath(); g.arc(0, 0.02, 0.42, Math.PI, 0); uPaint(g, '#bae6fd', true); for (const x of [-1, 1]) uPoly(g, [[x * 0.28, -0.3], [x * 0.7, -0.85], [x * 0.5, -0.16]], s); },
+    crystal: (g, s) => { uPoly(g, [[-0.34, 0], [-0.46, -0.5], [0, -0.95], [0.46, -0.5], [0.34, 0]], '#bae6fd'); uLine(g, [[0, -0.9], [0, -0.05]], s, 0.08); },
+    wide: (g, s) => { g.beginPath(); g.ellipse(0, 0.02, 0.78, 0.46, 0, Math.PI, 0); uPaint(g, '#bae6fd', true); uBox(g, 0.28, -0.2, 0.1, s, INK); },
+    periscope: (g, s) => { uRect(g, -0.14, -0.9, 0.28, 0.95, '#bae6fd', true); uRect(g, -0.14, -0.9, 0.62, 0.28, '#bae6fd', true); uBox(g, 0.32, -0.76, 0.08, s); },
+    ring: (g, s) => { uArc(g, 0, -0.38, 0.34, 0, 7, '#ffffff', 0.17); uDisc(g, 0, -0.38, 0.15, s, INK); },
+    fin: (g, s) => { uPoly(g, [[-0.55, 0.02], [-0.55, -0.92], [-0.1, -0.42], [0.5, 0.02]], s); }
+});
+Object.assign(UFO_SAUCERS, {
+    jelly: (g, p, s) => { for (const x of [-0.6, -0.2, 0.2, 0.6]) uLine(g, [[x, 0.2], [x - 0.12, 0.58], [x + 0.08, 0.92]], s, 0.12); uPoly(g, [[-0.98, 0.3], [-0.8, -0.06], [0.8, -0.06], [0.98, 0.3]], p); },
+    wings: (g, p) => uPoly(g, [[-1.35, -0.28], [-0.55, -0.08], [0.55, -0.08], [1.35, -0.28], [0.85, 0.32], [0.35, 0.55], [-0.35, 0.55], [-0.85, 0.32]], p),
+    thrusters: (g, p, s) => { for (const x of [-0.65, 0, 0.65]) uPoly(g, [[x - 0.2, 0.3], [x + 0.2, 0.3], [x + 0.28, 0.72], [x - 0.28, 0.72]], s); uRect(g, -1, -0.08, 2, 0.42, p, true); },
+    crown: (g, p) => uPoly(g, [[-1.1, -0.38], [-0.7, 0.04], [-0.35, -0.2], [0, 0.04], [0.35, -0.2], [0.7, 0.04], [1.1, -0.38], [0.82, 0.55], [-0.82, 0.55]], p),
+    stacked: (g, p, s) => { uOval(g, 0, 0.48, 0.58, 0.22, s, true); uOval(g, 0, 0.12, 1.12, 0.26, p, true); },
+    claw: (g, p, s) => { for (const x of [-1, 1]) uLine(g, [[x * 0.5, 0.25], [x * 1.05, 0.55], [x * 0.55, 0.95]], s, 0.15); uOval(g, 0, 0.15, 0.86, 0.34, p, true); },
+    mushroom: (g, p, s) => { uPoly(g, [[-0.28, 0.2], [0.28, 0.2], [0.45, 0.88], [-0.45, 0.88]], s); g.beginPath(); g.ellipse(0, 0.26, 1.12, 0.48, 0, Math.PI, 0); g.closePath(); uPaint(g, p, true); },
+    spiked: (g, p) => uPoly(g, [[-1.38, 0.2], [-0.8, 0.05], [-0.85, -0.35], [-0.4, -0.05], [0.4, -0.05], [0.85, -0.35], [0.8, 0.05], [1.38, 0.2], [0.75, 0.36], [0.95, 0.75], [0.35, 0.5], [-0.35, 0.5], [-0.95, 0.75], [-0.75, 0.36]], p),
+    barrel: (g, p, s) => { uPoly(g, [[-0.68, -0.08], [0.68, -0.08], [0.9, 0.34], [0.68, 0.76], [-0.68, 0.76], [-0.9, 0.34]], p); uRect(g, -1.18, 0.24, 2.36, 0.2, s, true); },
+    hoop: (g, p, s) => { g.beginPath(); g.ellipse(0, 0.28, 1.28, 0.42, 0, 0, 7); g.strokeStyle = s; g.lineWidth = 0.18; g.stroke(); uDisc(g, 0, 0.18, 0.52, p, true); }
+});
+UFO_TABLE.push(
+    ['ufo_devil', 'Чертёнок', 'horns', 'oval', 'dots'], ['ufo_jelly', 'Медуза', 'wide', 'jelly', 'squares'], ['ufo_eagle', 'Орёл', 'crystal', 'wings', 'strip'],
+    ['ufo_triple', 'Трёхсопельный', 'wide', 'thrusters', 'dots'], ['ufo_royal', 'Корона', 'crystal', 'crown', 'big'], ['ufo_double', 'Этажи', 'periscope', 'stacked', 'squares'],
+    ['ufo_grab', 'Хватайка', 'ring', 'claw', 'dots'], ['ufo_shroom', 'Гриболёт', 'periscope', 'mushroom', 'dots'], ['ufo_hedge', 'Шипастый', 'horns', 'spiked', 'chevrons'],
+    ['ufo_barrel', 'Бочонок', 'fin', 'barrel', null], ['ufo_halo', 'Обруч', 'ring', 'hoop', null], ['ufo_shark', 'Плавник', 'fin', 'oval', 'teeth'],
+    ['ufo_scope', 'Дозорный', 'periscope', 'bowl', 'strip'], ['ufo_angel', 'Крылья', 'ring', 'wings', 'chevrons'], ['ufo_walker', 'Захватчик', 'horns', 'claw', 'squares'],
+    ['ufo_medusa', 'Горгона', 'crystal', 'jelly', 'big'], ['ufo_rocketeer', 'Стартовый', 'fin', 'thrusters', 'chevrons'], ['ufo_regent', 'Регент', 'wide', 'crown', 'teeth'],
+    ['ufo_saturn', 'Сатурн', 'crystal', 'hoop', null], ['ufo_cap', 'Шляпка', 'bubble', 'mushroom', 'squares'], ['ufo_thorn', 'Репей', 'antenna', 'spiked', 'big'],
+    ['ufo_keg', 'Кадушка', 'horns', 'barrel', null]
+);
 const UFO_LOOKS = Object.fromEntries(UFO_TABLE.map(([id, , dome, saucer, lights]) => [id, { dome, saucer, lights }]));
 
 function drawUfoSkin(g, half, skin, p, s) {
@@ -458,6 +566,31 @@ const WAVE_TABLE = [
     ['wave_arrow', 'Наконечник', 'kite', 'chevron'], ['wave_bullet', 'Экспресс', 'rocket', 'chevron'], ['wave_hunter', 'Охотник', 'swallow', 'eye'],
     ['wave_laser', 'Луч', 'needle', 'pair'], ['wave_crystal', 'Огранка', 'hexa', 'split'], ['wave_phoenix', 'Жар-птица', 'wing', 'eye']
 ];
+const WAVE_UNIQUE = [
+    ['wave_crown', 'Венец', 'square', [[-0.95, -0.85], [-0.35, -0.35], [-0.15, -0.8], [0.25, -0.35], [1.3, 0], [0.25, 0.35], [-0.15, 0.8], [-0.35, 0.35], [-0.95, 0.85]]],
+    ['wave_spade', 'Пика', 'pair', [[-1.15, -0.28], [-0.35, -0.2], [-0.5, -0.8], [0.45, -0.65], [1.3, 0], [0.45, 0.65], [-0.5, 0.8], [-0.35, 0.2], [-1.15, 0.28]]],
+    ['wave_claw', 'Серпы', 'chevron', [[-0.9, -0.95], [0.45, -0.75], [1.25, 0], [0.45, 0.75], [-0.9, 0.95], [0.15, 0.4], [-0.55, 0], [0.15, -0.4]]],
+    ['wave_bolt', 'Искра', 'square', [[-1.1, -0.15], [-0.15, -0.8], [-0.1, -0.3], [1.35, -0.05], [0.15, 0.8], [0.05, 0.25], [-1.1, 0.45]]],
+    ['wave_shield', 'Щиток', 'eye', [[-0.85, -0.7], [0.35, -0.7], [0.75, -0.35], [1.2, 0], [0.75, 0.35], [0.35, 0.7], [-0.85, 0.7], [-0.55, 0]]],
+    ['wave_twin', 'Двойное жало', 'square', [[-1, -0.85], [1.3, -0.45], [-0.05, -0.18], [-0.05, 0.18], [1.3, 0.45], [-1, 0.85], [-0.75, 0]]],
+    ['wave_leaf', 'Лист', 'line', [[-1.15, 0], [-0.65, -0.48], [0.05, -0.62], [0.7, -0.42], [1.3, 0], [0.7, 0.42], [0.05, 0.62], [-0.65, 0.48]]],
+    ['wave_harpoon', 'Гарпун', 'line', [[-1.2, -0.18], [0.1, -0.18], [-0.25, -0.75], [1.4, 0], [-0.25, 0.75], [0.1, 0.18], [-1.2, 0.18]]],
+    ['wave_comet', 'Хвостатая', 'eye', [[-1.35, -0.55], [-0.45, -0.38], [-1.05, -0.1], [-0.4, 0], [-1.05, 0.12], [-0.45, 0.38], [-1.35, 0.58], [0.2, 0.68], [0.9, 0.46], [1.2, 0], [0.9, -0.46], [0.2, -0.68]]],
+    ['wave_axe', 'Секира', 'pair', [[-1.15, -0.2], [-0.45, -0.2], [-0.55, -0.9], [0.25, -0.7], [0.4, -0.2], [1.3, 0], [0.4, 0.2], [0.25, 0.7], [-0.55, 0.9], [-0.45, 0.2], [-1.15, 0.2]]],
+    ['wave_step', 'Пиксель', 'square', [[-0.95, -0.85], [-0.45, -0.85], [-0.45, -0.55], [0.1, -0.55], [0.1, -0.28], [0.65, -0.28], [0.65, 0], [1.25, 0], [0.65, 0.28], [0.1, 0.28], [0.1, 0.55], [-0.45, 0.55], [-0.45, 0.85], [-0.95, 0.85]]],
+    ['wave_ray', 'Манта', 'split', [[-1.35, -0.08], [-0.45, -0.18], [-0.65, -0.95], [0.2, -0.45], [1.25, 0], [0.2, 0.45], [-0.65, 0.95], [-0.45, 0.18], [-1.35, 0.08]]],
+    ['wave_maw', 'Пасть', 'eye', [[-0.9, -0.65], [0.3, -0.85], [1.35, -0.35], [0.25, -0.12], [0.65, 0], [0.25, 0.12], [1.35, 0.35], [0.3, 0.85], [-0.9, 0.65]]],
+    ['wave_gem', 'Бриллиант', 'chevron', [[-0.95, -0.35], [-0.5, -0.75], [0.3, -0.75], [1.25, 0], [0.3, 0.75], [-0.5, 0.75], [-0.95, 0.35]]],
+    ['wave_stinger', 'Жало', 'pair', [[-1, -0.55], [-0.25, -0.75], [0.15, -0.35], [1.45, 0.05], [0.15, 0.28], [-0.25, 0.65], [-0.75, 0.35]]],
+    ['wave_anchor', 'Якорь', 'square', [[-0.95, -0.22], [0.1, -0.22], [0.1, -0.85], [0.55, -0.85], [0.65, -0.3], [1.25, 0], [0.65, 0.3], [0.55, 0.85], [0.1, 0.85], [0.1, 0.22], [-0.95, 0.22]]],
+    ['wave_fin', 'Акулий плавник', 'line', [[-1.1, 0.5], [-0.3, -0.9], [0.05, -0.9], [0.2, -0.15], [1.4, 0.35], [0.35, 0.6]]],
+    ['wave_spur', 'Шпора', 'spear', [[-0.65, -0.9], [-0.25, -0.35], [1.35, -0.2], [0.45, 0], [1.35, 0.2], [-0.25, 0.35], [-0.65, 0.9], [-1.1, 0]]],
+    ['wave_ring', 'Полумесяц', 'eye', [[-0.45, -0.95], [0.55, -0.7], [1.15, 0], [0.55, 0.7], [-0.45, 0.95], [0.05, 0.45], [0.2, 0], [0.05, -0.45]]]
+];
+for (const [id, name, core, shape] of WAVE_UNIQUE) {
+    WAVE_SHAPES[id] = shape;
+    WAVE_TABLE.push([id, name, id, core]);
+}
 const WAVE_LOOKS = Object.fromEntries(WAVE_TABLE.map(([id, , shape, core]) => [id, { shape, core }]));
 
 function drawLookWave(g, half, look, p, s) {
@@ -469,56 +602,199 @@ function drawLookWave(g, half, look, p, s) {
 }
 
 // ---------- пауки ----------
-const SPIDER_BODIES = {
-    box: (g, p) => uRect(g, -0.62, -0.72, 1.24, 1.05, p, true),
-    dome: (g, p) => { g.beginPath(); g.moveTo(-0.76, 0.3); g.arc(0, 0.04, 0.76, Math.PI, 0); g.lineTo(0.76, 0.3); g.closePath(); uPaint(g, p, true); },
-    hexa: (g, p) => uPoly(g, [[-0.85, -0.2], [-0.42, -0.74], [0.42, -0.74], [0.85, -0.2], [0.45, 0.36], [-0.45, 0.36]], p),
-    orb: (g, p) => uDisc(g, 0, -0.18, 0.62, p, true),
-    low: (g, p) => uPoly(g, [[-0.92, -0.05], [-0.6, -0.48], [0.55, -0.52], [0.95, -0.1], [0.65, 0.35], [-0.65, 0.35]], p),
-    diamond: (g, p) => uPoly(g, [[-0.88, -0.14], [0, -0.82], [0.88, -0.14], [0, 0.44]], p),
-    horned: (g, p) => uPoly(g, [[-0.7, 0.32], [-0.72, -0.42], [-0.62, -0.88], [-0.3, -0.52], [0.3, -0.52], [0.62, -0.88], [0.72, -0.42], [0.7, 0.32]], p)
-};
+// Паук всегда читается как паук: восемь суставчатых лап, брюшко, головогрудь, глаза и жвалы.
+// Профиль смотрит вправо (по ходу движения), «анфас» — прямо на игрока. Ступни стоят на y = 1.
+
+// Лапа: [колено x, колено y, ступня x] для профиля (от задней к передней) и для анфаса (от верхней к нижней)
 const SPIDER_LEGS = {
-    bent: [[[0.35, 0.15], [0.78, 0.32], [0.62, 0.98]], [[0.5, -0.05], [1.18, 0.1], [1.14, 0.98]]],
-    spike: [[[0.3, 0.15], [0.45, 0.98]], [[0.55, 0.05], [1.18, 0.98]]],
-    high: [[[0.45, 0.05], [0.9, -0.28], [0.7, 0.98]], [[0.55, -0.2], [1.15, -0.55], [1.18, 0.98]]],
-    claw: [[[0.35, 0.2], [0.62, 0.62], [0.38, 0.96]], [[0.55, 0], [1.05, 0.38], [0.94, 0.95], [1.24, 0.95]]],
-    piston: [[[0.42, 0.25], [0.42, 0.98], [0.65, 0.98]], [[0.6, 0.02], [1.08, 0.02], [1.08, 0.98], [1.28, 0.98]]]
+    arch: { side: [[-1.5, -0.32, -1.62], [-0.98, 0.34, -0.98], [0.82, 0.54, 0.82], [1.36, -0.1, 1.5]], front: [[0.74, -0.86, 1.08], [1.12, -0.46, 1.48], [1.14, 0, 1.2], [0.76, 0.38, 0.62]] },
+    tall: { side: [[-1.38, -0.88, -1.56], [-1.0, 0.1, -0.86], [0.88, 0.32, 0.78], [1.28, -0.66, 1.48]], front: [[0.66, -1.2, 1.04], [1.1, -0.92, 1.48], [1.16, -0.38, 1.2], [0.86, -0.02, 0.66]] },
+    low: { side: [[-1.58, 0.22, -1.66], [-1.1, 0.56, -1.12], [0.96, 0.62, 1.04], [1.48, 0.34, 1.62]], front: [[1.02, -0.24, 1.52], [1.3, 0.1, 1.62], [1.18, 0.42, 1.28], [0.76, 0.6, 0.7]] },
+    wide: { side: [[-1.62, -0.46, -1.72], [-1.18, 0.18, -1.2], [1.08, 0.36, 1.14], [1.55, -0.3, 1.68]], front: [[1.02, -0.92, 1.62], [1.36, -0.46, 1.68], [1.34, 0.08, 1.34], [0.9, 0.42, 0.82]] },
+    needle: { side: [[-1.3, -0.62, -1.34], [-0.84, 0.3, -0.7], [0.74, 0.44, 0.62], [1.2, -0.46, 1.26]], front: [[0.62, -1.05, 0.9], [0.98, -0.7, 1.26], [0.98, -0.2, 1.0], [0.66, 0.2, 0.46]] },
+    hook: { side: [[-1.62, -0.28, -1.36], [-1.14, 0.4, -0.72], [1.02, 0.5, 0.6], [1.56, -0.12, 1.24]], front: [[1.06, -0.78, 0.86], [1.4, -0.3, 1.14], [1.3, 0.22, 0.9], [0.9, 0.5, 0.46]] },
+    zig: { side: [[-1.1, -0.72, -1.66], [-1.32, 0.42, -1.04], [1.2, 0.4, 0.96], [1.04, -0.62, 1.6]], front: [[0.62, -1.0, 1.4], [1.46, -0.5, 1.44], [0.84, -0.04, 1.3], [1.14, 0.42, 0.72]] }
+};
+// Манера рисования лап
+const SPIDER_LIMBS = {
+    smooth: { width: 0.1 }, thick: { width: 0.15 }, thin: { width: 0.065 }, joints: { width: 0.09, knee: 0.11 },
+    claws: { width: 0.1, claw: true }, boots: { width: 0.09, boot: true }, spurs: { width: 0.09, spur: true }, mech: { width: 0.12, knee: 0.12, boot: true }
+};
+
+const SPIDER_BELLY = {
+    round: (g, p) => uDisc(g, 0, 0, 0.56, p, true),
+    oval: (g, p) => uOval(g, 0, 0, 0.72, 0.46, p, true),
+    egg: (g, p) => uOval(g, 0, -0.1, 0.46, 0.66, p, true, -0.5),
+    drop: (g, p) => uPoly(g, [[-0.86, -0.46], [-0.35, -0.55], [0.28, -0.4], [0.52, 0], [0.28, 0.4], [-0.25, 0.45], [-0.62, 0.15]], p),
+    block: (g, p) => uRect(g, -0.54, -0.48, 1.08, 0.94, p, true),
+    hexa: (g, p) => uPoly(g, uNgon(6, 0.62, 0), p),
+    gem: (g, p) => uPoly(g, [[-0.74, 0], [-0.1, -0.68], [0.55, -0.08], [0, 0.5]], p),
+    spiky: (g, p) => uPoly(g, [[-0.5, 0.3], [-0.88, -0.05], [-0.48, -0.12], [-0.66, -0.68], [-0.22, -0.42], [-0.04, -0.92], [0.18, -0.42], [0.56, -0.62], [0.45, -0.14], [0.56, 0.25], [0.2, 0.46], [-0.22, 0.46]], p),
+    bulbs: (g, p) => { uDisc(g, -0.42, -0.2, 0.38, p, true); uDisc(g, 0.16, 0.04, 0.42, p, true); },
+    stinger: (g, p, s) => { uPoly(g, [[-0.4, -0.2], [-1.12, -0.88], [-0.68, 0.08]], s); uDisc(g, 0, 0, 0.5, p, true); },
+    horns: (g, p, s) => { for (const x of [-0.38, 0.14]) uPoly(g, [[x - 0.2, -0.3], [x - 0.12, -0.98], [x + 0.2, -0.34]], s); uOval(g, 0, 0, 0.64, 0.48, p, true); },
+    crystal: (g, p, s) => { uPoly(g, [[-0.68, 0.2], [-0.52, -0.62], [-0.22, -0.28], [0.02, -0.96], [0.24, -0.3], [0.52, -0.55], [0.55, 0.22], [0, 0.46]], p); uLine(g, [[0.02, -0.9], [-0.04, 0.4]], s, 0.08); },
+    saucer: (g, p) => uPoly(g, [[-0.82, 0.05], [-0.42, -0.34], [0.36, -0.34], [0.68, 0.05], [0.36, 0.38], [-0.42, 0.38]], p),
+    tower: (g, p) => uPoly(g, [[-0.52, 0.45], [-0.46, -0.52], [-0.18, -0.92], [0.18, -0.92], [0.46, -0.52], [0.52, 0.45]], p),
+    shell: (g, p, s) => { g.beginPath(); g.arc(0, 0.18, 0.74, Math.PI, 0); g.closePath(); uPaint(g, p, true); uRect(g, -0.78, 0.18, 1.56, 0.2, s, true); },
+    furry: (g, p) => uPoly(g, uStar(15, 0.7, 0.54), p),
+    cube: (g, p) => uPoly(g, [[-0.62, -0.3], [-0.34, -0.62], [0.5, -0.62], [0.5, 0.22], [0.22, 0.48], [-0.62, 0.48]], p),
+    heart: (g, p) => uPoly(g, [[0.46, 0.14], [0, 0.52], [-0.66, 0.16], [-0.72, -0.32], [-0.4, -0.58], [-0.1, -0.36], [0.2, -0.58], [0.52, -0.3]], p)
+};
+
+const SPIDER_MARKS = {
+    none: () => {},
+    stripes: (g, s) => { for (const x of [-0.26, 0.06]) uPoly(g, [[x, -0.3], [x + 0.14, -0.3], [x + 0.06, 0.3], [x - 0.08, 0.3]], s, false); },
+    hourglass: (g, s) => uPoly(g, [[-0.24, -0.28], [0.18, -0.28], [-0.03, -0.02], [0.18, 0.26], [-0.24, 0.26], [-0.03, -0.02]], s, false),
+    dots: (g, s) => { for (const [x, y] of [[-0.24, -0.12], [0.1, -0.22], [0.02, 0.16]]) uDisc(g, x, y, 0.1, s, INK); },
+    core: (g, s) => { uDisc(g, -0.02, -0.02, 0.24, INK, true); uDisc(g, -0.02, -0.02, 0.1, s); },
+    chevrons: (g, s) => { for (const x of [-0.2, 0.12]) uLine(g, [[x - 0.1, -0.24], [x + 0.12, 0], [x - 0.1, 0.24]], s, 0.11); },
+    cross: (g, s) => { uRect(g, -0.28, -0.07, 0.5, 0.14, s); uRect(g, -0.1, -0.25, 0.14, 0.5, s); },
+    bolt: (g, s) => uPoly(g, [[0.08, -0.34], [-0.28, 0.04], [-0.06, 0.04], [-0.16, 0.34], [0.22, -0.08], [0, -0.08]], s, false),
+    star: (g, s) => uPoly(g, uStar(5, 0.27, 0.11), s, false),
+    square: (g, s) => { uBox(g, -0.03, -0.02, 0.2, INK, true); uBox(g, -0.03, -0.02, 0.09, s); },
+    band: (g, s) => uRect(g, -0.46, 0.02, 0.88, 0.16, s, INK)
+};
+
+const SPIDER_HEADS = {
+    round: (g, p) => uDisc(g, 0, 0, 0.35, p, true),
+    wedge: (g, p) => uPoly(g, [[-0.34, -0.3], [0.2, -0.28], [0.52, 0.06], [0.2, 0.3], [-0.34, 0.3]], p),
+    block: (g, p) => uRect(g, -0.32, -0.3, 0.66, 0.6, p, true),
+    hexa: (g, p) => uPoly(g, uNgon(6, 0.38, 0), p),
+    crest: (g, p, s) => { uPoly(g, [[-0.22, -0.22], [-0.05, -0.68], [0.24, -0.22]], s); uDisc(g, 0, 0, 0.34, p, true); },
+    jaw: (g, p) => uPoly(g, [[-0.34, -0.28], [0.3, -0.34], [0.46, -0.06], [0.2, 0.02], [0.44, 0.22], [-0.02, 0.34], [-0.34, 0.24]], p)
 };
 const SPIDER_EYES = {
-    one: (g, s) => { uDisc(g, 0.12, -0.2, 0.27, '#ffffff', INK); uBox(g, 0.18, -0.2, 0.11, INK); },
-    two: (g, s) => { uBox(g, -0.24, -0.2, 0.17, s, INK); uBox(g, 0.34, -0.2, 0.17, s, INK); },
-    four: (g, s) => { for (const [x, y, r] of [[-0.28, -0.3, 0.1], [0.3, -0.3, 0.1], [-0.12, -0.02, 0.12], [0.18, -0.02, 0.12]]) uBox(g, x, y, r, s, INK); },
-    slit: (g, s) => { uRect(g, -0.46, -0.34, 0.98, 0.3, INK, true); uRect(g, -0.3, -0.24, 0.7, 0.1, s); },
-    angry: (g, s) => { uPoly(g, [[-0.48, -0.42], [-0.06, -0.22], [-0.14, 0], [-0.44, -0.1]], s, INK); uPoly(g, [[0.52, -0.42], [0.1, -0.22], [0.18, 0], [0.48, -0.1]], s, INK); },
-    dot: (g, s) => { uBox(g, 0, -0.2, 0.3, INK, true); uBox(g, 0, -0.2, 0.13, s); }
+    cluster: (g, s) => { for (const [x, y, r] of [[0.14, -0.08, 0.12], [-0.12, -0.14, 0.08], [0.24, -0.24, 0.065], [0.02, 0.08, 0.06]]) uDisc(g, x, y, r, s, INK); },
+    big: (g, s) => { uDisc(g, 0.08, -0.06, 0.2, '#ffffff', INK); uDisc(g, 0.13, -0.05, 0.09, INK); },
+    pair: (g, s) => { for (const x of [-0.12, 0.17]) { uDisc(g, x, -0.08, 0.13, '#ffffff', INK); uDisc(g, x + 0.04, -0.07, 0.06, INK); } },
+    row: (g, s) => { for (const x of [-0.2, -0.02, 0.16, 0.32]) uBox(g, x, -0.09, 0.07, s, INK); },
+    visor: (g, s) => { uRect(g, -0.22, -0.2, 0.56, 0.2, INK, true); uRect(g, -0.1, -0.14, 0.38, 0.08, s); },
+    angry: (g, s) => { uPoly(g, [[-0.24, -0.24], [0.02, -0.08], [-0.2, 0]], s, INK); uPoly(g, [[0.34, -0.24], [0.06, -0.08], [0.28, 0]], s, INK); },
+    six: (g, s) => { for (const [x, y] of [[-0.14, -0.16], [0.06, -0.18], [0.26, -0.16], [-0.08, 0.03], [0.12, 0.02], [0.3, 0.03]]) uDisc(g, x, y, 0.068, s, INK); }
 };
-const SPIDER_TABLE = [
-    ['spider_dot', 'Квадропаук', 'box', 'bent', 'dot'], ['spider_dome', 'Тарантул', 'dome', 'bent', 'four'], ['spider_hexa', 'Шестигранник', 'hexa', 'spike', 'two'],
-    ['spider_orb', 'Крестовик', 'orb', 'high', 'one'], ['spider_low', 'Краб', 'low', 'claw', 'two'], ['spider_gem', 'Скарабей', 'diamond', 'bent', 'slit'],
-    ['spider_horn', 'Рогач', 'horned', 'claw', 'angry'], ['spider_walker', 'Шагатель', 'box', 'piston', 'slit'], ['spider_stilt', 'Сенокосец', 'orb', 'spike', 'dot'],
-    ['spider_mech', 'Механоид', 'hexa', 'piston', 'one'], ['spider_widow', 'Вдова', 'diamond', 'high', 'angry'], ['spider_hunter', 'Скакун', 'dome', 'high', 'two'],
-    ['spider_drone', 'Дрон-паук', 'low', 'piston', 'dot'], ['spider_needle', 'Колючка', 'horned', 'spike', 'four'], ['spider_guard', 'Страж', 'box', 'claw', 'angry'],
-    ['spider_scout', 'Лазутчик', 'low', 'high', 'slit'], ['spider_bug', 'Букашка', 'dome', 'claw', 'one']
-];
-const SPIDER_LOOKS = Object.fromEntries(SPIDER_TABLE.map(([id, , body, legs, eyes]) => [id, { body, legs, eyes }]));
+const SPIDER_FANGS = {
+    short: (g, x) => uPoly(g, [[x - 0.09, 0], [x + 0.09, 0], [x + 0.03, 0.24]], '#ffffff', false),
+    long: (g, x) => uPoly(g, [[x - 0.09, -0.02], [x + 0.13, 0], [x + 0.01, 0.42], [x + 0.02, 0.14]], '#ffffff', false),
+    pincer: (g, x, dir) => uLine(g, [[x - 0.04 * dir, 0], [x + 0.16 * dir, 0.14], [x + 0.02 * dir, 0.3]], '#ffffff', 0.09),
+    none: () => {}
+};
 
-// frame: 0 / 1 — две фазы шага
+// [id, название, вид, брюшко, рисунок, голова, глаза, лапы, манера, жвалы]
+const SPIDER_TABLE = [
+    ['spider_dot', 'Квадропаук', 'side', 'block', 'square', 'block', 'pair', 'arch', 'joints', 'short'],
+    ['spider_dome', 'Тарантул', 'front', 'furry', 'stripes', 'round', 'six', 'arch', 'thick', 'long'],
+    ['spider_hexa', 'Шестигранник', 'side', 'hexa', 'core', 'hexa', 'visor', 'needle', 'spurs', 'short'],
+    ['spider_orb', 'Крестовик', 'front', 'round', 'cross', 'round', 'cluster', 'wide', 'smooth', 'short'],
+    ['spider_low', 'Краб-паук', 'front', 'saucer', 'dots', 'block', 'pair', 'low', 'claws', 'pincer'],
+    ['spider_gem', 'Скарабей', 'side', 'gem', 'chevrons', 'wedge', 'angry', 'hook', 'smooth', 'pincer'],
+    ['spider_horn', 'Рогач', 'side', 'horns', 'band', 'crest', 'angry', 'arch', 'claws', 'long'],
+    ['spider_walker', 'Шагатель', 'side', 'cube', 'square', 'block', 'visor', 'zig', 'mech', 'none'],
+    ['spider_stilt', 'Сенокосец', 'front', 'round', 'core', 'round', 'pair', 'tall', 'thin', 'none'],
+    ['spider_mech', 'Механоид', 'front', 'hexa', 'bolt', 'hexa', 'visor', 'zig', 'mech', 'pincer'],
+    ['spider_widow', 'Чёрная вдова', 'side', 'egg', 'hourglass', 'round', 'cluster', 'tall', 'thin', 'long'],
+    ['spider_hunter', 'Скакун', 'side', 'oval', 'stripes', 'round', 'big', 'hook', 'thick', 'short'],
+    ['spider_drone', 'Дрон-паук', 'front', 'saucer', 'core', 'wedge', 'big', 'zig', 'joints', 'none'],
+    ['spider_needle', 'Колючка', 'side', 'spiky', 'dots', 'wedge', 'row', 'needle', 'spurs', 'long'],
+    ['spider_guard', 'Страж', 'front', 'shell', 'cross', 'block', 'angry', 'wide', 'boots', 'pincer'],
+    ['spider_scout', 'Лазутчик', 'side', 'drop', 'chevrons', 'wedge', 'visor', 'low', 'smooth', 'short'],
+    ['spider_bug', 'Букашка', 'front', 'bulbs', 'dots', 'round', 'pair', 'hook', 'boots', 'short'],
+    ['spider_queen', 'Королева', 'front', 'crystal', 'star', 'crest', 'six', 'tall', 'spurs', 'long'],
+    ['spider_scorp', 'Жалохвост', 'side', 'stinger', 'stripes', 'jaw', 'angry', 'wide', 'claws', 'pincer'],
+    ['spider_twins', 'Двубрюх', 'side', 'bulbs', 'band', 'round', 'cluster', 'arch', 'smooth', 'short'],
+    ['spider_tower', 'Башенник', 'front', 'tower', 'chevrons', 'block', 'row', 'low', 'thick', 'short'],
+    ['spider_frost', 'Ледяной', 'side', 'crystal', 'none', 'hexa', 'pair', 'zig', 'thin', 'short'],
+    ['spider_love', 'Сердечник', 'front', 'heart', 'none', 'round', 'pair', 'arch', 'boots', 'none'],
+    ['spider_titan', 'Титан', 'side', 'shell', 'bolt', 'jaw', 'visor', 'low', 'mech', 'pincer'],
+    ['spider_urchin', 'Игольчатый', 'front', 'spiky', 'core', 'hexa', 'angry', 'needle', 'thin', 'long'],
+    ['spider_orbit', 'Орбитальный', 'side', 'round', 'core', 'round', 'big', 'wide', 'joints', 'none'],
+    ['spider_cube', 'Кубопаук', 'front', 'cube', 'square', 'block', 'big', 'hook', 'joints', 'short'],
+    ['spider_viper', 'Ядозуб', 'side', 'drop', 'hourglass', 'jaw', 'angry', 'tall', 'claws', 'long'],
+    ['spider_beetle', 'Панцирник', 'side', 'saucer', 'dots', 'crest', 'row', 'hook', 'thick', 'pincer'],
+    ['spider_ghost', 'Призрачный', 'front', 'egg', 'none', 'round', 'big', 'zig', 'thin', 'none'],
+    ['spider_ram', 'Таранный', 'front', 'horns', 'band', 'jaw', 'visor', 'arch', 'mech', 'pincer'],
+    ['spider_nova', 'Сверхновый', 'front', 'furry', 'star', 'hexa', 'cluster', 'wide', 'spurs', 'short'],
+    ['spider_prism', 'Призма', 'side', 'hexa', 'chevrons', 'wedge', 'big', 'tall', 'joints', 'short'],
+    ['spider_lancer', 'Копейщик', 'front', 'gem', 'bolt', 'wedge', 'angry', 'tall', 'claws', 'long'],
+    ['spider_crawler', 'Ползун', 'side', 'oval', 'dots', 'block', 'six', 'low', 'boots', 'short'],
+    ['spider_reactor', 'Реакторный', 'side', 'tower', 'core', 'hexa', 'visor', 'wide', 'mech', 'none'],
+    ['spider_royal', 'Царский', 'side', 'heart', 'cross', 'crest', 'pair', 'arch', 'spurs', 'short'],
+    ['spider_wasp', 'Осиный', 'front', 'stinger', 'stripes', 'wedge', 'pair', 'needle', 'smooth', 'pincer'],
+    ['spider_bastion', 'Бастион', 'front', 'block', 'hourglass', 'jaw', 'row', 'low', 'mech', 'long'],
+    ['spider_recluse', 'Отшельник', 'side', 'egg', 'band', 'wedge', 'six', 'needle', 'smooth', 'short'],
+    ['spider_goliath', 'Голиаф', 'side', 'furry', 'hourglass', 'round', 'cluster', 'arch', 'thick', 'long'],
+    ['spider_comet', 'Хвостатый', 'side', 'spiky', 'star', 'round', 'big', 'zig', 'smooth', 'none']
+];
+const SPIDER_LOOKS = Object.fromEntries(SPIDER_TABLE.map(([id, , view, belly, mark, head, eyes, legs, limb, fangs]) => [id, { view, belly, mark, head, eyes, legs, limb, fangs }]));
+const SPIDER_DEFAULT = { view: 'side', belly: 'oval', mark: 'stripes', head: 'round', eyes: 'cluster', legs: 'arch', limb: 'joints', fangs: 'long' };
+
+function drawSpiderLeg(g, points, limb, color, far) {
+    const width = limb.width * (far ? 0.8 : 1);
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    uLine(g, points, far ? INK : '#ffffff', width + (far ? 0.05 : 0.07));
+    uLine(g, points, color, width);
+    const [hip, knee, foot] = points;
+    if (far) return;
+    if (limb.knee) uDisc(g, knee[0], knee[1], limb.knee, color, true);
+    if (limb.spur) uLine(g, [knee, [knee[0] + (knee[0] - hip[0]) * 0.22, knee[1] - 0.24]], '#ffffff', 0.08);
+    const out = Math.sign(foot[0] - hip[0]) || 1;
+    if (limb.claw) uLine(g, [foot, [foot[0] + out * 0.22, foot[1] + 0.02]], '#ffffff', 0.1);
+    if (limb.boot) uBox(g, foot[0], foot[1] - 0.06, 0.1, color, true);
+}
+
+// frame: 0 / 1 — две фазы шага: лапы переставляются через одну, тело чуть приседает
 function drawSpiderSkin(g, half, skin, p, s, frame = 0) {
-    const look = SPIDER_LOOKS[skin] || { body: 'dome', legs: 'bent', eyes: 'two' };
+    const look = SPIDER_LOOKS[skin] || SPIDER_DEFAULT;
+    const shape = SPIDER_LEGS[look.legs];
+    const limb = SPIDER_LIMBS[look.limb];
+    const bob = frame % 2 ? -0.06 : 0;
+    const step = (points, i) => {
+        const lifted = (frame + i) % 2 === 1;
+        const [hip, knee, foot] = points;
+        const dir = Math.sign(foot[0] - hip[0]) || 1;
+        return lifted ? [hip, [knee[0] - dir * 0.06, knee[1] - 0.12], [foot[0] - dir * 0.2, foot[1] - 0.24]] : points;
+    };
     g.save();
     g.scale(half, half);
     g.lineJoin = 'round';
-    for (const side of [-1, 1]) {
-        SPIDER_LEGS[look.legs].forEach((leg, i) => {
-            const step = (frame + i + (side > 0 ? 1 : 0)) % 2 ? 0.14 : 0;
-            const pts = leg.map(([x, y], k) => [x * side + (k ? step : 0), y - (k === leg.length - 1 ? step : 0)]);
-            uLine(g, pts, '#ffffff', 0.24);
-            uLine(g, pts, s, 0.12);
-        });
+    g.lineCap = 'round';
+    const draw = (fn, x, y, ...args) => { g.save(); g.translate(x, y); fn(g, ...args); g.restore(); };
+
+    if (look.view === 'front') {
+        const legs = [];
+        for (const side of [-1, 1]) {
+            shape.front.forEach(([kx, ky, fx], i) => {
+                const hip = [side * 0.2, 0.02 + i * 0.12 + bob];
+                legs.push(step([hip, [side * kx, ky + bob], [side * fx, i === 3 ? 1.04 : 1]], i + (side > 0 ? 1 : 0)));
+            });
+        }
+        legs.forEach(points => drawSpiderLeg(g, points, limb, s, false));
+        g.save();
+        g.translate(0, -0.3 + bob);
+        g.scale(0.86, 0.86);
+        SPIDER_BELLY[look.belly](g, p, s);
+        draw(SPIDER_MARKS[look.mark], 0, -0.12, s);
+        g.restore();
+        draw(SPIDER_HEADS[look.head], 0, 0.24 + bob, p, s);
+        draw(SPIDER_EYES[look.eyes], -0.04, 0.25 + bob, s);
+        for (const side of [-1, 1]) draw(SPIDER_FANGS[look.fangs], side * 0.13, 0.52 + bob, 0, side);
+    } else {
+        const hips = [-0.12, 0.04, 0.22, 0.38];
+        const legs = shape.side.map(([kx, ky, fx], i) => [[hips[i], 0.2 + bob], [kx, ky + bob], [fx, 1]]);
+        // Дальние лапы: темнее, короче и в противофазе. Все лапы уходят за тело, чтобы силуэт читался
+        legs.forEach((leg, i) => drawSpiderLeg(g, step(leg.map(([x, y], k) => [x * (k ? 0.74 : 1) + (k ? 0.12 : 0), y - (k === 2 ? 0.12 : k ? 0.26 : 0.1)]), i + 1), limb, s, true));
+        legs.forEach((leg, i) => drawSpiderLeg(g, step(leg, i), limb, s, false));
+        g.save();
+        g.translate(-0.46, -0.16 + bob);
+        g.scale(0.88, 0.88);
+        SPIDER_BELLY[look.belly](g, p, s);
+        SPIDER_MARKS[look.mark](g, s);
+        g.restore();
+        draw(SPIDER_FANGS[look.fangs], 0.72, 0.36 + bob, 0, 1);
+        draw(SPIDER_HEADS[look.head], 0.5, 0.14 + bob, p, s);
+        draw(SPIDER_EYES[look.eyes], 0.54, 0.15 + bob, s);
     }
-    SPIDER_BODIES[look.body](g, p);
-    SPIDER_EYES[look.eyes](g, s);
     g.restore();
 }
 

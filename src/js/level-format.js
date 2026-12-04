@@ -16,17 +16,36 @@ const LevelFormat = (() => {
         'neon_orb_glow', 'contour_line', 'neon_beam_h', 'neon_beam_v', 'decor_chain', 'decor_tech_node',
         'decor_star', 'decor_crystal', 'decor_lamp', 'decor_arrow', 'decor_cloud', 'decor_torch',
         'decor_tree', 'decor_snowflake', 'decor_gear', 'decor_planet', 'decor_ring', 'decor_bubble',
-        'trig_pulse', 'trig_color', 'trig_zoom', 'trig_shake'
+        'trig_pulse', 'trig_color', 'trig_zoom', 'trig_shake',
+        'trig_move', 'trig_rotate', 'trig_scale', 'trig_alpha', 'trig_toggle', 'trig_flash', 'trig_camera',
+        'trig_bg', 'trig_ground', 'trig_beat', 'trig_tilt', 'trig_appear', 'trig_particles',
+        'trig_osc', 'trig_follow', 'trig_spawn', 'trig_swap', 'trig_emitter', 'trig_burst', 'trig_ring', 'trig_trail', 'trig_hide',
+        'trig_gravity', 'trig_speed', 'trig_flip', 'trig_warp', 'trig_static', 'trig_dark', 'trig_blur', 'trig_weather', 'trig_counter', 'trig_lasers',
+        'grav_low', 'grav_high', 'grav_std',
+        'deco_bar', 'deco_block', 'deco_strip', 'deco_pillar', 'deco_chain', 'deco_window', 'deco_ring', 'deco_arch',
+        'deco_ray', 'deco_cable', 'deco_hex', 'deco_eq', 'deco_crystal', 'deco_girder'
     ];
     const PREFIX = 'ND1.';
     const MIN_LENGTH = 80;
     const MAX_LENGTH = 40000;
-    const MAX_OBJECTS = 5000;
+    const MAX_OBJECTS = 9000;
     const MAX_CODE = 60000;
     const MAX_JSON = 600000;
     const BPMS = [108, 120, 135, 144, 162];
     const THEMES = ['city', 'winter', 'space', 'cave', 'sunset', 'ocean', 'lava', 'matrix', 'candy', 'storm'];
     const MAX_COINS = 3;
+    const APPEAR_STYLES = ['none', 'rise', 'drop', 'fade', 'pop', 'slide', 'spin'];
+    const PARTICLE_KINDS = ['sparks', 'rain', 'snow', 'embers', 'confetti'];
+    const EASES = ['linear', 'sineInOut', 'bounce', 'elastic', 'backInOut'];
+    const HEX = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+    const num = (min, max) => v => typeof v === 'number' && v >= min && v <= max;
+    const int = (min, max) => v => Number.isInteger(v) && v >= min && v <= max;
+    // Необязательные свойства объектов и их допустимые значения
+    const EXTRA = {
+        color: HEX, zoom: num(0.8, 1.25), group: int(1, 99), target: int(1, 99), dx: num(-50, 50), dy: num(-11, 11),
+        dur: num(0, 10), ease: v => EASES.includes(v), value: num(-720, 720), layer: int(0, 9),
+        w: int(1, 48), h: int(1, 12), depth: int(0, 2)
+    };
 
     function check(cond, message) {
         if (!cond) throw new Error(message);
@@ -37,9 +56,17 @@ const LevelFormat = (() => {
         return s || 'Без названия';
     }
 
+    function extras(o) {
+        const out = {};
+        for (const [key, ok] of Object.entries(EXTRA)) if (o[key] !== undefined && ok(o[key])) out[key] = o[key];
+        return out;
+    }
+
     function validate(level) {
         check(level && typeof level === 'object', 'Уровень повреждён');
-        const { length, objects } = level;
+        const { length } = level;
+        // Запущенный уровень хранит декор отдельно: при копировании он возвращается в общий список
+        const objects = Array.isArray(level.deco) && Array.isArray(level.objects) ? level.deco.concat(level.objects) : level.objects;
         check(Number.isInteger(length) && length >= MIN_LENGTH && length <= MAX_LENGTH, 'Недопустимая длина уровня');
         check(Array.isArray(objects) && objects.length > 0 && objects.length <= MAX_OBJECTS, `В уровне должно быть от 1 до ${MAX_OBJECTS} объектов`);
         check(objects.filter(o => o?.type === 'coin').length <= MAX_COINS, `В уровне может быть не больше ${MAX_COINS} монет`);
@@ -52,13 +79,7 @@ const LevelFormat = (() => {
                 check(o && TYPES.includes(o.type), 'Неизвестный тип объекта');
                 check(Number.isInteger(o.x) && o.x >= 0 && o.x <= length, 'Объект вне уровня');
                 check(Number.isInteger(o.y) && o.y >= 0 && o.y <= 11, 'Объект вне уровня');
-                const clean = { x: o.x, y: o.y, type: o.type };
-                if (o.multi) clean.multi = true;
-                if (o.type.startsWith('trig_')) {
-                    if (/^#[0-9a-f]{6}$/i.test(o.color)) clean.color = o.color;
-                    if (typeof o.zoom === 'number' && o.zoom >= 0.8 && o.zoom <= 1.25) clean.zoom = o.zoom;
-                }
-                return clean;
+                return { x: o.x, y: o.y, type: o.type, ...(o.multi ? { multi: true } : {}), ...extras(o) };
             })
         };
     }
@@ -79,7 +100,10 @@ const LevelFormat = (() => {
 
     async function encode(level) {
         const v = validate(level);
-        const compact = { n: v.name, l: v.length, b: v.bpm, t: v.theme, o: v.objects.map(o => [o.x, o.y, o.type, o.multi ? 1 : 0]) };
+        const compact = { n: v.name, l: v.length, b: v.bpm, t: v.theme, o: v.objects.map(o => {
+            const e = extras(o);
+            return Object.keys(e).length ? [o.x, o.y, o.type, o.multi ? 1 : 0, e] : [o.x, o.y, o.type, o.multi ? 1 : 0];
+        }) };
         const bytes = await pipe(new TextEncoder().encode(JSON.stringify(compact)), new CompressionStream('gzip'), MAX_JSON);
         let bin = '';
         for (const b of bytes) bin += String.fromCharCode(b);
@@ -95,9 +119,9 @@ const LevelFormat = (() => {
         const json = await pipe(bytes, new DecompressionStream('gzip'), MAX_JSON);
         const c = JSON.parse(new TextDecoder().decode(json));
         check(c && Array.isArray(c.o), 'Уровень повреждён');
-        return validate({ name: c.n, length: c.l, bpm: c.b, theme: c.t, objects: c.o.map(a => ({ x: a?.[0], y: a?.[1], type: a?.[2], multi: a?.[3] === 1 })) });
+        return validate({ name: c.n, length: c.l, bpm: c.b, theme: c.t, objects: c.o.map(a => ({ ...(a?.[4] && typeof a[4] === 'object' ? extras(a[4]) : {}), x: a?.[0], y: a?.[1], type: a?.[2], multi: a?.[3] === 1 })) });
     }
 
-    return { TYPES, BPMS, THEMES, MAX_COINS, MAX_LENGTH, validate, encode, decode, cleanName };
+    return { TYPES, BPMS, THEMES, MAX_COINS, MIN_LENGTH, MAX_LENGTH, MAX_OBJECTS, APPEAR_STYLES, PARTICLE_KINDS, EASES, validate, encode, decode, cleanName };
 })();
 if (typeof module !== 'undefined') module.exports = LevelFormat;

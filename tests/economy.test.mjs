@@ -21,7 +21,7 @@ function load(stored = {}, weekly = []) {
     vm.runInContext(`${code}
         loadAllData();
         globalThis.api = { stats: () => userStats, CHESTS, PERIOD_REWARDS, chestRemaining, openChest, formatCountdown,
-            applyCompletion, recordProgress, orbsForBest, periodInfo, periodClaimed, levelCoinObjects, coinTotals };`, context);
+            applyCompletion, recordProgress, orbsForBest, periodInfo, periodClaimed, levelCoinObjects, coinTotals, rewardText };`, context);
     return { ...context.api, store };
 }
 
@@ -140,6 +140,27 @@ test('Daily и Weekly: ротация своих уровней и одна на
 
 test('пустой список Daily/Weekly не ломает экран', () => {
     assert.equal(load().periodInfo('daily').level, null);
+});
+
+test('свои уровни из «серверного» списка первой версии переносятся один раз', () => {
+    const lvl = (id, extra = {}) => ({ id, name: id, length: 80, objects: [{ x: 10, y: 0, type: 'spike' }], ...extra });
+    const g = load({
+        nd22_custom: [lvl('custom_1'), lvl('custom_2', { objects: [{ x: 130, y: 0, type: 'spike' }] })],
+        nd22_server: [lvl('srv_1'), lvl('custom_3'), lvl('custom_1')]
+    });
+    const saved = JSON.parse(g.store.get('nd22_custom'));
+    assert.deepEqual(saved.map(l => l.id), ['custom_1', 'custom_2', 'custom_3']);
+    // Объект дальше конца уровня (так позволял старый редактор): уровень удлиняется
+    assert.equal(saved[1].length, 140);
+    assert.ok(g.store.get('nd22_server_moved'));
+    assert.ok(g.store.get('nd22_server'), 'старый список не удаляется');
+});
+
+test('числа в сообщениях склоняются', () => {
+    const g = load();
+    assert.equal(g.rewardText({ gold: 1, orbs: 1 }), '+1 золота, +1 сфера');
+    assert.equal(g.rewardText({ orbs: 22 }), '+22 сферы');
+    assert.equal(g.rewardText({ orbs: 111 }), '+111 сфер');
 });
 
 test('в моих частях интерфейса нет эмодзи', () => {

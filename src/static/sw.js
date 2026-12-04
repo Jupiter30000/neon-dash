@@ -22,8 +22,9 @@ self.addEventListener('fetch', e => {
         e.respondWith(fetch(e.request).then(res => {
             if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('community.json', copy)); }
             return res;
-        }).catch(() => caches.match('community.json')));
+        }).catch(() => caches.open(CACHE).then(c => c.match('community.json'))));
         return;
     }
-    e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request)));
+    // Только свой кэш: пока ставится новая версия, файлы двух версий не должны смешиваться
+    e.respondWith(caches.open(CACHE).then(c => c.match(e.request, { ignoreSearch: true })).then(hit => hit || fetch(e.request)));
 });

@@ -1,9 +1,10 @@
 'use strict';
 // =========================================================
-// 3. ГЕНЕРАТОР УРОВНЕЙ: библиотека фрагментов для каждого режима
-// Уровень = секции (режим + скорость + роль в темпе) из фрагментов. Все расстояния
-// считаются от скорости и от «окна нажатия» w, которое сужается с ростом сложности.
-// Проходимость и порядок сложности проверяет tests/levels.test.mjs настоящей физикой.
+// 3. ОФИЦИАЛЬНЫЕ УРОВНИ: движок авторских сценариев
+// Каждый уровень описан своим сценарием (конец файла). Сценарий — это хореография:
+// ритм прыжков куба, трасса полёта, чередование перекатов. Генератор проигрывает её
+// настоящей физикой и только затем строит препятствия вокруг пройденной траектории,
+// оставляя запас на «окно нажатия» w, которое сужается с ростом сложности.
 // =========================================================
 function seededRng(seed) {
     let s = (seed * 9301 + 49297) % 233280;
@@ -15,917 +16,1227 @@ function seededRng(seed) {
 
 const LevelBuilder = (() => {
     const THEME_STYLE = {
-        city: { blocks: ['block_dark_neon', 'block_metal', 'block_circuit'], decor: ['decor_lamp', 'decor_tech_node', 'neon_beam_v', 'decor_arrow'], glow: '#22d3ee' },
-        winter: { blocks: ['block_ice', 'block_1_0', 'block_glass'], decor: ['decor_snowflake', 'decor_tree', 'decor_star', 'decor_crystal'], glow: '#7dd3fc' },
-        space: { blocks: ['block_metal', 'block_dark_neon', 'block_glass'], decor: ['decor_planet', 'decor_star', 'decor_ring', 'decor_tech_node'], glow: '#a78bfa' },
-        cave: { blocks: ['block_stone', 'block_brick', 'block_crystal'], decor: ['decor_torch', 'decor_crystal', 'decor_chain'], glow: '#fbbf24' },
-        sunset: { blocks: ['block_grad_sunset', 'block_brick', 'block_dark_neon'], decor: ['decor_cloud', 'decor_lamp', 'decor_ring'], glow: '#fb7185' },
-        ocean: { blocks: ['block_blue_pillar', 'block_glass', 'block_crystal'], decor: ['decor_bubble', 'decor_chain', 'decor_ring'], glow: '#2dd4bf' },
-        lava: { blocks: ['block_lava', 'block_stone', 'block_brick'], decor: ['decor_torch', 'decor_gear', 'decor_chain'], glow: '#f97316' },
-        matrix: { blocks: ['block_matrix', 'block_circuit', 'block_dark_neon'], decor: ['decor_tech_node', 'neon_beam_v', 'decor_gear', 'contour_line'], glow: '#4ade80' },
-        candy: { blocks: ['block_candy', 'block_grad_sunset', 'block_glass'], decor: ['decor_star', 'decor_bubble', 'decor_cloud', 'decor_tree'], glow: '#f472b6' },
-        storm: { blocks: ['block_metal', 'block_stone', 'block_blue_pillar'], decor: ['decor_cloud', 'decor_gear', 'neon_beam_v'], glow: '#93c5fd' }
+        city: { blocks: ['block_dark_neon', 'block_metal', 'block_circuit'], decor: ['decor_lamp', 'decor_tech_node', 'decor_arrow'], glow: '#22d3ee', rain: 'sparks' },
+        winter: { blocks: ['block_ice', 'block_1_0', 'block_glass'], decor: ['decor_snowflake', 'decor_tree', 'decor_star'], glow: '#7dd3fc', rain: 'snow' },
+        space: { blocks: ['block_metal', 'block_dark_neon', 'block_glass'], decor: ['decor_planet', 'decor_star', 'decor_ring'], glow: '#a78bfa', rain: 'sparks' },
+        cave: { blocks: ['block_stone', 'block_brick', 'block_crystal'], decor: ['decor_torch', 'decor_crystal', 'decor_chain'], glow: '#fbbf24', rain: 'embers' },
+        sunset: { blocks: ['block_grad_sunset', 'block_brick', 'block_dark_neon'], decor: ['decor_cloud', 'decor_lamp', 'decor_ring'], glow: '#fb7185', rain: 'embers' },
+        ocean: { blocks: ['block_blue_pillar', 'block_glass', 'block_crystal'], decor: ['decor_bubble', 'decor_chain', 'decor_ring'], glow: '#2dd4bf', rain: 'rain' },
+        lava: { blocks: ['block_lava', 'block_stone', 'block_brick'], decor: ['decor_torch', 'decor_gear', 'decor_chain'], glow: '#f97316', rain: 'embers' },
+        matrix: { blocks: ['block_matrix', 'block_circuit', 'block_dark_neon'], decor: ['decor_tech_node', 'decor_gear'], glow: '#4ade80', rain: 'rain' },
+        candy: { blocks: ['block_candy', 'block_grad_sunset', 'block_glass'], decor: ['decor_star', 'decor_bubble', 'decor_cloud'], glow: '#f472b6', rain: 'confetti' },
+        storm: { blocks: ['block_metal', 'block_stone', 'block_blue_pillar'], decor: ['decor_cloud', 'decor_gear'], glow: '#93c5fd', rain: 'rain' }
     };
-    const SPEED_TYPE = { 0.8: 'speed_slow', 1: 'speed_normal', 1.25: 'speed_fast', 1.5: 'speed_faster', 1.8: 'speed_fastest' };
-    const MODES = ['cube', 'ship', 'ball', 'ufo', 'wave', 'spider'];
+    // Палитры сценария: [неон, небо, земля]
+    const PALETTES = {
+        a: ['#22d3ee', '#0b1d4f', '#0e3a6b'], b: ['#f472b6', '#3b0a45', '#6b1250'], c: ['#4ade80', '#042f1a', '#0a4d2c'], d: ['#facc15', '#3a2a04', '#6b4d08'],
+        e: ['#fb923c', '#431407', '#7c2d12'], f: ['#f43f5e', '#3f0612', '#6d0f22'], g: ['#a78bfa', '#1e1050', '#3b2184'], h: ['#38bdf8', '#062a4a', '#0b4a7a'],
+        i: ['#2dd4bf', '#032f33', '#0a5258'], j: ['#e879f9', '#34063f', '#621070'], k: ['#a3e635', '#1b2d05', '#35540a'], l: ['#ffffff', '#111318', '#2a2f3a'],
+        m: ['#fda4af', '#4a1328', '#80264a'], n: ['#7dd3fc', '#0c2f4f', '#1c5b86'], o: ['#ef4444', '#120202', '#3b0707'], p: ['#818cf8', '#0f0f45', '#25257a'],
+        q: ['#fde68a', '#4a2c12', '#7a4a1e'], r: ['#5eead4', '#0a1f2e', '#12455a'], s: ['#c084fc', '#09020f', '#26073d'], t: ['#f9a8d4', '#2d1b4e', '#59327d'],
+        u: ['#fcd34d', '#1c0b2b', '#4d1d52'], v: ['#34d399', '#02120d', '#073326'], w: ['#60a5fa', '#020617', '#0f2250'], x: ['#ff6ad5', '#10002b', '#3c096c'],
+        y: ['#00f5d4', '#001219', '#005f73'], z: ['#ffbe0b', '#240046', '#5a189a']
+    };
+    // Стили оформления: куб, полёт (корабль, НЛО, волна), перекаты (шар, паук)
+    const STYLES = {
+        cube: ['spk', 'alt', 'saw', 'tow', 'pop', 'roof', 'hang', 'press', 'gate', 'mine', 'orbit'],
+        flight: ['canyon', 'tunnel', 'steps', 'gates', 'needle', 'ribbon', 'bars', 'crystal', 'spikes', 'doors', 'press', 'pistons', 'rings', 'teeth', 'saws', 'mines', 'giants', 'pendulum', 'drops'],
+        flip: ['spk', 'saw', 'pop', 'mid', 'orbit', 'cage', 'rails', 'stal', 'press', 'big']
+    };
+    const SPEEDS = [0.8, 1, 1.25, 1.5, 1.8];
+    const SPEED_TYPE = ['speed_slow', 'speed_normal', 'speed_fast', 'speed_faster', 'speed_fastest'];
+    const MODES = { c: 'cube', s: 'ship', u: 'ufo', w: 'wave', b: 'ball', p: 'spider' };
+    const APPEAR = { r: 'rise', d: 'drop', f: 'fade', p: 'pop', s: 'slide', t: 'spin', n: 'none' };
+    const DT = 1 / 60;
     const lerp = (a, b, t) => a + (b - a) * t;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-    function makeContext(seed, theme) {
-        const rng = seededRng(seed);
-        for (let i = 0; i < 4; i++) rng(); // соседние зерна сначала похожи
-        const style = THEME_STYLE[theme];
-        const c = { objs: [], spots: [], rng, theme, style, x: 14, s: 1, D: 0, block: style.blocks[0] };
+    // Всё, что зависит от сложности: окно нажатия, передышка, запас по высоте в полёте
+    function tuning(D) {
+        const demon = D > 0.62;
+        const k = demon ? clamp((D - 0.66) / 0.34, 0, 1) : D / 0.6;
+        const curve = (easy, insane, first, last) => demon ? lerp(first, last, k) : lerp(easy, insane, k);
+        return {
+            D, demon, k,
+            win: curve(0.27, 0.15, 0.14, 0.04),
+            rest: curve(0.5, 0.2, 0.15, 0),
+            slack: curve(1.35, 0.7, 0.62, 0.06),
+            shipT: curve(0.95, 0.68, 0.66, 0.46),
+            ufoT: curve(0.9, 0.62, 0.6, 0.42),
+            leg: curve(3.2, 2.1, 1.9, 0.85),
+            maxRun: demon ? 12 : 1 + Math.round(D * 6),
+            speed: demon ? 2 + Math.min(1.8, k * 1.9) : D < 0.05 ? 0.5 : D < 0.45 ? 1 : 2
+        };
+    }
+
+    function speedIndex(t, flags, rng) {
+        let base = t.speed;
+        if (base % 1) base = Math.floor(base) + (rng() < base % 1 ? 1 : 0);
+        if (flags.includes('^')) base += 1;
+        if (flags.includes('v')) base -= 1;
+        return clamp(base, t.demon ? 2 : 0, t.demon ? 4 : t.D > 0.45 ? 3 : t.D > 0.2 ? 2 : 1);
+    }
+
+    // ---------- Контекст сборки и эталонный игрок ----------
+    function makeContext(spec) {
+        const rng = seededRng(spec.seed);
+        for (let i = 0; i < 4; i++) rng();
+        const style = THEME_STYLE[spec.theme];
+        const c = { spec, rng, style, theme: spec.theme, objs: [], cells: new Set(), spots: [], errors: [], x: 12, group: 1, deco: 80, speed: 1, mode: 'cube', gscale: 1, ...tuning(spec.D) };
         c.int = (a, b) => a + Math.floor(rng() * (b - a + 1));
         c.pick = list => list[Math.floor(rng() * list.length)];
-        c.add = (x, y, type, extra) => { c.objs.push({ x: Math.round(x), y, type, ...extra }); };
-        c.spikes = (from, n, y = 0, type = y >= 8 ? 'spike_down' : 'spike') => { for (let i = 0; i < n; i++) c.add(from + i, y, type); };
-        c.blocks = (from, n, y, type = c.block) => { for (let i = 0; i < n; i++) c.add(from + i, y, type); };
-        c.column = (x, from, to, type = c.block) => { for (let y = from; y <= to; y++) c.add(x, y, type); };
-        c.coin = (x, y) => c.spots.push({ x: Math.round(x), y: clamp(Math.round(y), 0, 8) });
-        c.glow = (x, y, color = style.glow) => c.add(x, y, 'neon_orb_glow', { color });
-        // Скорость в клетках/с, длина обычного прыжка куба, окно нажатия и передышка в секундах.
-        // У демонов окно и передышка падают скачком: это отдельный класс сложности
-        Object.defineProperty(c, 'v', { get: () => 10.8 * c.s });
-        Object.defineProperty(c, 'J', { get: () => 7.2 * c.s });
-        const curve = (easy, insane, demon, final) => c.D <= 0.62
-            ? lerp(easy, insane, c.D / 0.62)
-            : lerp(demon, final, clamp((c.D - 0.64) / 0.36, 0, 1));
-        Object.defineProperty(c, 'w', { get: () => curve(0.32, 0.13, 0.085, 0.042) });
-        Object.defineProperty(c, 'rest', { get: () => curve(0.62, 0.24, 0.1, 0.02) });
-        Object.defineProperty(c, 'demon', { get: () => c.D > 0.62 });
-        // Сколько шипов подряд можно перепрыгнуть, сохранив окно w
-        c.maxSpikes = () => clamp(Math.floor(0.6 * c.v - 0.72 - c.v * c.w) + 1, 1, c.demon ? 12 : 1 + Math.round(c.D * 5));
+        c.put = (x, y, type, extra) => {
+            const o = { x: Math.round(x), y: Math.round(y), type, ...extra };
+            c.objs.push(o);
+            return o;
+        };
+        // Опасности и блоки: одна клетка — один объект
+        c.solid = (x, y, type, extra) => {
+            const key = x + ',' + y;
+            if (y < 0 || y > 11 || c.cells.has(key)) return null;
+            c.cells.add(key);
+            return c.put(x, y, type, extra);
+        };
         return c;
     }
 
-    // ---------- КУБ: каждый фрагмент начинается и заканчивается на земле с обычной гравитацией ----------
-    const cube = {
-        spikes(c) {
-            const n = Math.max(1, c.maxSpikes() - (c.rng() < 0.3 ? 1 : 0)), x = c.x + 2;
-            c.spikes(x, n);
-            c.coin(x + (n - 1) / 2, 2);
-            c.x = x + n + Math.ceil(c.J);
-        },
-        rhythm(c) {
-            const count = c.int(2, 3 + Math.round(c.D * 2));
-            let x = c.x + 2;
-            for (let i = 0; i < count; i++) {
-                const n = clamp(c.maxSpikes() - c.int(1, 2), 1, 4);
-                c.spikes(x, n);
-                if (i === 1) c.coin(x, 2);
-                c.glow(x, 5);
-                x += n + Math.ceil(c.J + c.v * (c.w * 0.6 + c.rest * 0.4));
-            }
-            c.x = x;
-        },
-        deck(c) {
-            const x = c.x + 3, n = clamp(c.maxSpikes() - 2, 1, 4);
-            const at = Math.ceil(c.J * 1.1), len = at + n + Math.ceil(c.J * 1.1);
-            c.blocks(x, len, 0);
-            c.spikes(x + at, n, 1);
-            c.coin(x + at, 3);
-            c.add(x + 2, 3, 'decor_chain');
-            c.x = x + len + Math.ceil(c.J);
-        },
-        stairs(c) {
-            const steps = c.int(2, 3 + (c.D > 0.5 ? 1 : 0)), x = c.x + 3;
-            const per = Math.max(4, Math.round(0.56 * c.v));
-            const len = clamp(Math.round(c.v * lerp(0.36, 0.14, c.D)), 2, per - 1);
-            for (let k = 0; k < steps; k++) {
-                c.blocks(x + k * per, len, k);
-                if (k < steps - 1) c.spikes(x + k * per + len, per - len);
-            }
-            c.coin(x + (steps - 1) * per, steps + 1);
-            c.x = x + (steps - 1) * per + len + Math.ceil(c.J * 1.4);
-        },
-        islands(c) {
-            const count = c.int(2, 3 + Math.round(c.D * 2)), x = c.x + 3;
-            const per = Math.round(c.J * 0.96);
-            const len = clamp(Math.round(c.v * lerp(0.34, 0.13, c.D)), 2, per - 2);
-            for (let k = 0; k < count; k++) {
-                c.blocks(x + k * per, len, 0);
-                if (k < count - 1) c.spikes(x + k * per + len, per - len);
-                c.glow(x + k * per + 1, 5);
-            }
-            c.coin(x + per - Math.round((per - len) / 2), 3);
-            c.x = x + (count - 1) * per + len + Math.ceil(c.J);
-        },
-        tower(c) {
-            const x = c.x + 3, h = c.D > 0.35 ? 2 : 1;
-            c.column(x, 0, h - 1);
-            c.column(x + 1, 0, h - 1);
-            const n = clamp(Math.round(c.D * 4), 0, 3);
-            c.spikes(x + 2, n);
-            c.coin(x, h + 2);
-            c.x = x + 2 + n + Math.ceil(c.J * 1.4);
-        },
-        orbChain(c) {
-            const k = 1 + Math.floor(c.D * 3.2), jump = c.x + 3;
-            const orb = jump + Math.round(c.J * 0.52), per = Math.round(c.J * 0.92);
-            for (let i = 0; i < k; i++) c.add(orb + i * per, 2, 'orb_yellow');
-            const from = jump + Math.ceil(2.4 * c.s), to = orb + (k - 1) * per + Math.round(c.J * 0.8);
-            c.spikes(from, to - from);
-            c.coin(orb + (k - 1) * per + c.J * 0.45, 4);
-            c.x = to + Math.ceil(c.J * 1.1);
-        },
-        pinkSteps(c) {
-            const k = 1 + Math.round(c.D * 2), jump = c.x + 3;
-            const orb = jump + Math.round(c.J * 0.5), per = Math.round(c.J * 0.74);
-            for (let i = 0; i < k; i++) c.add(orb + i * per, 2, 'orb_pink');
-            const from = jump + Math.ceil(2.4 * c.s), to = orb + (k - 1) * per + Math.round(c.J * 0.66);
-            c.spikes(from, to - from);
-            c.coin(orb + c.J * 0.36, 3);
-            c.x = to + Math.ceil(c.J * 1.1);
-        },
-        padPit(c) {
-            const x = c.x + 3, red = c.rng() < 0.4;
-            c.add(x, 0, red ? 'pad_red' : 'pad_yellow');
-            const span = (red ? 10.6 : 9) * c.s;
-            c.spikes(x + 2, Math.floor(span * lerp(0.55, 0.74, c.D)));
-            c.coin(x + span * 0.5, red ? 5 : 4);
-            c.add(x + Math.round(span * 0.5), 8, 'decor_chain');
-            c.x = x + Math.ceil(span + c.J * 0.8);
-        },
-        padOrb(c) {
-            const x = c.x + 3, first = x + Math.round(7.4 * c.s);
-            c.add(x, 0, 'pad_yellow');
-            c.add(first, 2, c.D > 0.6 ? 'orb_red' : 'orb_yellow');
-            const to = first + Math.round(c.J * (c.D > 0.6 ? 1.05 : 0.8));
-            c.spikes(x + 2, to - x - 2);
-            c.coin(first + c.J * 0.5, c.D > 0.6 ? 5 : 4);
-            c.x = to + Math.ceil(c.J * 1.2);
-        },
-        ceiling(c) {
-            const x = c.x + 3, travel = Math.ceil(c.v * 0.7);
-            const n = clamp(c.maxSpikes() - 1, 1, 4);
-            const hazard = x + travel + 3, back = hazard + n + Math.ceil(c.J * 1.2);
-            c.add(x, 0, 'pad_blue');
-            c.add(back, 8, 'pad_blue');
-            c.spikes(x + 2, back - x - 1);
-            c.spikes(hazard, n, 8);
-            for (let i = x; i < back; i += 1) c.add(i, 8, 'neon_beam_h');
-            c.coin(hazard + (n - 1) / 2, 6);
-            c.x = back + travel + Math.ceil(c.J * 0.6);
-        },
-        gravity(c) {
-            const x = c.x + 2, travel = Math.ceil(c.v * 0.75);
-            c.add(x, 2, 'grav_flip');
-            let at = x + travel + 2;
-            const count = c.int(2, 3);
-            for (let i = 0; i < count; i++) {
-                const n = clamp(c.maxSpikes() - c.int(1, 2), 1, 4);
-                c.spikes(at, n, 8);
-                if (i === 1) c.coin(at, 6);
-                at += n + Math.ceil(c.J + c.v * (c.w + c.rest * 0.4));
-            }
-            for (let i = x; i < at; i++) c.add(i, 8, 'neon_beam_h');
-            c.spikes(x + travel, at - x - travel - 2);
-            c.add(at, 5, 'grav_normal');
-            c.x = at + travel + Math.ceil(c.J * 0.6);
-        },
-        blueOrb(c) {
-            const x = c.x + 3, orb = x + Math.round(c.J * 0.5), travel = Math.ceil(c.v * 0.75);
-            const back = orb + travel + Math.ceil(c.J * 0.8);
-            c.add(orb, 2, 'orb_blue');
-            c.add(back, 8, 'pad_blue');
-            c.spikes(x + 3, back - x - 3);
-            for (let i = orb; i < back; i++) c.add(i, 8, 'neon_beam_h');
-            c.coin(back - 3, 8);
-            c.x = back + travel + Math.ceil(c.J * 0.6);
-        },
-        slam(c) {
-            const x = c.x + 3, wall = x + Math.round(7.2 * c.s);
-            c.add(x, 0, 'pad_yellow');
-            c.add(x + Math.round(3.1 * c.s), 3, 'orb_black');
-            c.column(wall, 2, 8);
-            c.column(wall + 1, 2, 8);
-            c.add(wall, 1, 'decor_arrow');
-            c.coin(wall + 1, 0);
-            c.x = wall + 2 + Math.ceil(c.J * 0.9);
-        },
-        saws(c) {
-            const count = c.int(1, 2 + Math.round(c.D));
-            let x = c.x + 3;
-            for (let i = 0; i < count; i++) {
-                const n = c.D > 0.6 ? 3 : c.D > 0.3 ? 2 : 1;
-                c.add(x, 0, n === 1 ? 'saw' : 'saw_small');
-                for (let k = 1; k < n; k++) c.add(x + k * 2, 0, 'saw_small');
-                if (i === 0) c.coin(x + n - 1, 2);
-                x += (n - 1) * 2 + Math.ceil(c.J + c.v * (c.w + c.rest * 0.5));
-            }
-            c.x = x;
-        },
-        movingSaw(c) {
-            const x = c.x + 5, type = c.pick(['saw_pop', 'saw_drop', 'saw_move']);
-            c.add(x, type === 'saw_move' ? 1 : 0, type);
-            const n = clamp(Math.round(c.D * 3), 0, 2);
-            const next = x + Math.ceil(c.J + c.v * (c.w + 0.1));
-            if (n) c.spikes(next, n);
-            c.coin(x, 3);
-            c.x = next + n + Math.ceil(c.J);
-        },
-        lift(c) {
-            // Секция из шести клеток, выровненная по сетке движения платформ
-            const x = Math.ceil((c.x + 6) / 6) * 6;
-            for (let i = 0; i < 6; i++) c.add(x + i, 0, 'block_move');
-            c.spikes(x - 2, 2);
-            const n = clamp(c.maxSpikes() - 2, 1, 3);
-            c.spikes(x + 6, n);
-            c.coin(x + 3, 2);
-            c.x = x + 6 + n + Math.ceil(c.J * 1.2);
-        },
-        dash(c) {
-            const jump = c.x + 3, orb = jump + Math.round(c.J * 0.5), len = Math.round(c.v * lerp(0.8, 1.3, c.D));
-            c.add(orb, 2, 'orb_dash');
-            c.spikes(jump + 3, orb + len - jump - 3);
-            for (let i = orb + 5; i < orb + len; i += 5) c.add(i, 5, 'saw_big');
-            for (let i = orb + 1; i < orb + len; i += 3) c.add(i, 1, 'decor_arrow');
-            c.coin(orb + len * 0.6, 2);
-            c.x = orb + len + Math.ceil(c.J * 1.3);
-        }
-    };
-    // ---------- Приёмы, общие для режимов ----------
-    // Рывок: внутри фрагмента скорость на ступень выше
-    function surge(c, fn) {
-        const speeds = [0.8, 1, 1.25, 1.5, 1.8], base = c.s;
-        const fast = speeds[Math.min(4, speeds.indexOf(base) + 1)];
-        c.add(c.x + 1, 3, SPEED_TYPE[fast]);
-        c.add(c.x + 2, 5, 'trig_shake');
-        c.s = fast;
-        c.x += Math.ceil(c.v * 0.35) + 2;
-        fn(c);
-        c.add(c.x, 3, SPEED_TYPE[base]);
-        c.s = base;
-        c.x += Math.ceil(c.v * 0.3) + 2;
-    }
-    // Перевёрнутый полёт
-    function inverted(c, fn) {
-        c.add(c.x + 1, 4, 'grav_flip');
-        c.x += Math.ceil(c.v * 0.5);
-        fn(c);
-        c.add(c.x, 4, 'grav_normal');
-        c.x += Math.ceil(c.v * 0.5);
-    }
-    function shrunk(c, fn) {
-        c.add(c.x + 1, 4, 'size_mini');
-        c.x += Math.ceil(c.v * 0.4);
-        fn(c);
-        c.add(c.x, 4, 'size_normal');
-        c.x += Math.ceil(c.v * 0.4);
+    function newRun(c, x, setup) {
+        const ent = Object.assign(createFreshEntity(), { x }, setup);
+        return { ent, sim: [], samples: new Map(), hold: false, frames: 0 };
     }
 
-    Object.assign(cube, {
-        mini(c) {
-            shrunk(c, () => {
-                const count = c.int(3, 4);
-                let x = c.x + 2;
-                for (let i = 0; i < count; i++) {
-                    const n = clamp(Math.floor(0.5 * c.v - 0.56 - c.v * c.w) + 1, 1, 6);
-                    if (i % 3 === 2) { c.add(x, 0, 'saw_small'); if (n > 2) c.add(x + 2, 0, 'saw_small'); }
-                    else c.spikes(x, n);
-                    // Низкий потолок: большой куб здесь не пролез бы
-                    c.blocks(x - 1, n + 2, 4);
-                    if (i === 1) c.coin(x + (n - 1) / 2, 1);
-                    x += n + Math.ceil(c.v * (0.57 + c.w * 0.7 + c.rest * 0.5));
-                }
-                c.x = x;
-            });
-        },
-        highway(c) {
-            // Телепорт на верхнюю дорогу над сплошными шипами
-            const x = c.x + 4, count = c.int(2, 3);
-            c.add(x, 2, 'tp_high');
-            let at = x + Math.ceil(c.v * 0.3) + 3;
-            for (let i = 0; i < count; i++) {
-                const n = clamp(c.maxSpikes() - c.int(0, 1), 1, 5);
-                c.spikes(at, n, 6);
-                if (i === 1) c.coin(at + (n - 1) / 2, 8);
-                at += n + Math.ceil(c.J + c.v * (c.w * 0.8 + c.rest * 0.4));
-            }
-            c.blocks(x - 1, at - x + 1, 5);
-            c.spikes(x + 2, at - x - 3);
-            c.add(at - 1, 6, 'tp_low');
-            c.x = at + Math.ceil(c.J);
-        },
-        dashClimb(c) {
-            const jump = c.x + 3, orb = jump + Math.round(c.J * 0.5);
-            const wall = orb + Math.round(c.v * 0.52);
-            c.add(orb, 2, 'orb_dash_up');
-            c.column(wall, 0, 3);
-            c.column(wall + 1, 0, 3);
-            c.spikes(jump + 3, wall - jump - 3);
-            // Потолок в шипах: слишком долгое удержание тоже убивает
-            c.spikes(orb + Math.round(c.v * (0.72 + c.w)), Math.ceil(c.v * 0.4), 8);
-            c.spikes(wall + 2, Math.floor(c.v * 0.3));
-            c.coin(wall, 5);
-            c.x = wall + 2 + Math.ceil(c.v * 0.9);
-        },
-        crushers(c) {
-            const count = c.int(2, 3);
-            let x = c.x + 5;
-            for (let i = 0; i < count; i++) {
-                const rise = i % 2 === 0;
-                c.column(x, 0, 0, rise ? 'block_rise' : 'block_drop');
-                const n = clamp(Math.round(c.D * 4) - 1, 0, 3);
-                if (n) c.spikes(x + 1, n);
-                if (i === 0) c.coin(x, 2);
-                c.column(x, 7, 8, 'block_drop');
-                x += 1 + n + Math.ceil(c.J + c.v * (c.w + c.rest * 0.6));
-            }
-            c.x = x;
-        },
-        orbStorm(c) {
-            // Длинная цепь орбов разной силы: каждое нажатие обязательно
-            const jump = c.x + 3, count = c.int(4, 6);
-            let orb = jump + Math.round(c.J * 0.52);
-            for (let i = 0; i < count; i++) {
-                const pink = i % 3 === 1;
-                c.add(orb, 2, pink ? 'orb_pink' : 'orb_yellow');
-                if (i === 2) c.coin(orb + c.J * 0.42, 4);
-                if (i % 2) c.add(orb + 1, 7, 'saw_big');
-                if (i < count - 1) orb += Math.round(c.J * (pink ? 0.74 : 0.92));
-            }
-            const to = orb + Math.round(c.J * 0.74);
-            c.spikes(jump + Math.ceil(2.4 * c.s), to - jump - Math.ceil(2.4 * c.s));
-            c.x = to + Math.ceil(c.J * 1.1);
-        },
-        pingPong(c) {
-            // Батуты гравитации бросают с пола на потолок и обратно, между перелётами — шипы
-            const count = 2 + 2 * Math.round(c.D), travel = Math.ceil(c.v * 0.68);
-            const n = clamp(c.maxSpikes() - 2, 1, 4);
-            const leg = travel + 2 + n + Math.ceil(c.J * 0.7 + c.v * c.w);
-            let x = c.x + 3;
-            for (let i = 0; i < count; i++) {
-                const roof = i % 2 === 1, y = roof ? 8 : 0, other = roof ? 0 : 8;
-                c.add(x, y, 'pad_blue');
-                c.spikes(x + 2, travel - 2, y);
-                c.spikes(x + travel + 3, n, other);
-                if (i === 1) c.coin(x + c.v * 0.17, 4);
-                x += leg;
-            }
-            for (let i = c.x; i < x; i++) c.add(i, 8, 'neon_beam_h');
-            c.x = x + travel + Math.ceil(c.J * 0.6);
-        },
-        surge(c) { surge(c, c.rng() < 0.5 ? cube.rhythm : cube.spikes); }
-    });
-
-    const CUBE_MIN = { mini: 0.18, highway: 0.2, dashClimb: 0.3, crushers: 0.22, orbStorm: 0.62, pingPong: 0.38, surge: 0.35, tower: 0.12, ceiling: 0.15, gravity: 0.2, blueOrb: 0.2, slam: 0.3, movingSaw: 0.22, lift: 0.1, dash: 0.2, pinkSteps: 0.1 };
-
-    // ---------- ПОЛЁТ (корабль и НЛО): высота коридора 0..8 ----------
-    function gates(c, { h, spacing, count, climb, width = 1, tips = false, type }) {
-        let x = c.x + 4, b = c.int(1, 7 - h);
-        for (let i = 0; i < count; i++) {
-            for (let k = 0; k < width; k++) {
-                if (b > 0) c.column(x + k, 0, b - 1, type);
-                if (b + h <= 8) c.column(x + k, b + h, 8, type);
-            }
-            if (tips && h >= 4) c.add(x, i % 2 ? b : b + h - 1, i % 2 ? 'spike' : 'spike_down');
-            if (i === 1) c.coin(x, b + (h - 1) / 2);
-            else c.glow(x + 3, b + 1);
-            const lo = Math.max(0, b - climb), hi = Math.min(9 - h, b + climb);
-            let next = c.int(lo, hi);
-            if (next === b) next = b + climb <= hi && b + 1 <= hi ? hi : lo;
-            b = next;
-            x += width + spacing;
-        }
-        c.x = x + 2;
-    }
-
-    function tunnel(c, { h, len, per, spikes }) {
-        const x = c.x + 3;
-        let lo = Math.floor((9 - h) / 2), dir = c.rng() < 0.5 ? 1 : -1, run = c.int(2, 4);
-        const lead = 4;
-        for (let i = 0; i < len; i++) {
-            if (i > lead * 2 && i % per === 0) {
-                if (run-- <= 0 || lo + dir < 0 || lo + dir > 9 - h) { dir = -dir; run = c.int(1, 3); }
-                lo = clamp(lo + dir, 0, 9 - h);
-            }
-            // Вход в туннель расширен: игрок может влетать на любой высоте
-            const open = Math.max(0, lead - Math.floor(i / 2));
-            const floorTop = lo - open, roof = lo + h + open;
-            if (floorTop > 0) c.column(x + i, 0, floorTop - 1);
-            if (roof <= 8) c.column(x + i, roof, 8);
-            if (spikes && open === 0 && i % spikes === 0) {
-                if (floorTop > 0 && h > 3) c.add(x + i, floorTop, 'spike_small');
-                if (roof <= 8 && h > 3) c.add(x + i, roof - 1, 'spike_small_down');
-            }
-            if (i === Math.floor(len * 0.6)) c.coin(x + i, lo + (h - 1) / 2);
-        }
-        c.x = x + len + 2;
-    }
-
-    function minefield(c, { spacing, count, rows, type, carpet }) {
-        const x = c.x + 4, len = count * spacing;
-        if (carpet) {
-            c.spikes(x, len, 0);
-            c.spikes(x, len, 8);
-        }
-        let prev = -1;
-        for (let i = 0; i < count; i++) {
-            let y = c.pick(rows);
-            if (y === prev) y = rows[(rows.indexOf(y) + 1) % rows.length];
-            prev = y;
-            const sx = x + 2 + i * spacing;
-            c.add(sx, y, type);
-            // Монета с противоположной от пилы стороны
-            if (i === 1) c.coin(sx, y >= 4 ? 2 : 6);
-        }
-        c.x = x + len + 3;
-    }
-
-    const flight = (c, base) => Math.max(5, Math.round(c.v * lerp(base[0], base[1], c.D)));
-    const ship = {
-        gates(c) {
-            const spacing = flight(c, [1.05, 0.52]);
-            gates(c, { h: c.demon ? 3 : Math.round(lerp(5.4, 3.4, c.D)), spacing, count: c.int(3, 5) + (c.demon ? 1 : 0), climb: clamp(Math.floor(6.5 * (spacing / c.v) ** 2 + 0.6), 1, 4), tips: c.D > 0.25 });
-        },
-        slabs(c) {
-            const spacing = flight(c, [1.1, 0.65]);
-            gates(c, { h: Math.round(lerp(5.6, 3, c.D)), spacing, count: c.int(2, 3), climb: clamp(Math.floor(5 * (spacing / c.v) ** 2 + 0.5), 1, 3), width: 3 + Math.round(c.D * 2) });
-        },
-        tunnel(c) {
-            tunnel(c, { h: Math.round(lerp(5.6, 3, c.D)), len: c.int(34, 52), per: Math.max(2, Math.round(c.s * lerp(3.6, 2.4, c.D))), spikes: c.D > 0.3 ? 3 : 0 });
-        },
-        mines(c) {
-            minefield(c, { spacing: flight(c, [0.9, 0.44]), count: c.int(4, 6), rows: [1, 3, 5, 7], type: c.D > 0.55 ? 'saw_big' : 'saw', carpet: c.D > 0.15 });
-        },
-        orbit(c) {
-            minefield(c, { spacing: flight(c, [1.2, 0.7]), count: c.int(3, 4), rows: [3, 4, 5], type: 'saw_move', carpet: true });
-        },
-        pistons(c) {
-            const spacing = flight(c, [1.15, 0.65]);
-            let x = Math.ceil((c.x + 4) / 6) * 6 + 2;
-            const count = c.int(3, 4), top = c.D > 0.55 ? 5 : 6;
-            for (let i = 0; i < count; i++) {
-                c.column(x, 0, 1, 'block_move');
-                c.column(x, top, 8, 'block_move');
-                if (i === 1) c.coin(x, 3);
-                x = Math.ceil((x + spacing) / 6) * 6 + 2;
-            }
-            c.x = x;
-        },
-        shelves(c) {
-            const spacing = flight(c, [1.0, 0.55]), count = c.int(3, 4);
-            let x = c.x + 4;
-            c.spikes(x, count * (spacing + 5), 0);
-            c.spikes(x, count * (spacing + 5), 8);
-            for (let i = 0; i < count; i++) {
-                const y = i % 2 ? 2 + (c.D > 0.5 ? 1 : 0) : 5 - (c.D > 0.5 ? 1 : 0);
-                c.blocks(x, 5, y);
-                if (i === 1) c.coin(x + 2, y + 2);
-                x += 5 + spacing;
-            }
-            c.x = x + 2;
-        }
-    };
-    // Колонны с телепортом перед каждой: коридор перескакивает вверх-вниз
-    function warp(c, count, h) {
-        let x = c.x + 5;
-        for (let i = 0; i < count; i++) {
-            const high = i % 2 === 0;
-            const b = high ? 9 - h - 1 : 1;
-            c.add(x, 4, high ? 'tp_high' : 'tp_low');
-            const gate = x + Math.ceil(c.v * 0.42);
-            c.column(gate, 0, (high ? Math.min(b, 5) : b) - 1);
-            c.column(gate, (high ? Math.min(b, 5) : b) + h, 8);
-            if (i === 1) c.coin(gate, 2);
-            x = gate + Math.ceil(c.v * lerp(0.55, 0.3, c.D));
-        }
-        c.x = x + 3;
-    }
-    function crusherHall(c, spacing) {
-        const count = c.int(3, 5), gap = c.D > 0.62 ? 3 : 4;
-        let x = c.x + 6;
-        for (let i = 0; i < count; i++) {
-            const low = c.int(1, 7 - gap);
-            c.column(x, 0, low - 1, 'block_rise');
-            c.column(x, low + gap, 8, 'block_drop');
-            if (i === 1) c.coin(x, low + 1);
-            x += spacing;
-        }
-        c.x = x + 2;
-    }
-    Object.assign(ship, {
-        crushers(c) { crusherHall(c, flight(c, [1.1, 0.6])); },
-        buzzers(c) { minefield(c, { spacing: flight(c, [1.0, 0.55]), count: c.int(3, 5), rows: [3, 4, 5], type: 'saw_orbit', carpet: true }); },
-        inverted(c) { inverted(c, c.rng() < 0.5 ? ship.gates : ship.mines); },
-        mini(c) { shrunk(c, c.rng() < 0.5 ? ship.gates : ship.tunnel); },
-        warp(c) { warp(c, c.int(3, 4), c.D > 0.62 ? 3 : 4); },
-        surge(c) { surge(c, c.rng() < 0.5 ? ship.gates : ship.mines); },
-        needle(c) {
-            gates(c, { h: 2, spacing: flight(c, [1.0, 0.62]), count: c.int(3, 4), climb: 2 });
-        }
-    });
-    const SHIP_MIN = { orbit: 0.18, pistons: 0.15, shelves: 0.2, crushers: 0.2, buzzers: 0.3, inverted: 0.25, mini: 0.35, warp: 0.4, surge: 0.45, needle: 0.7 };
-
-    const ufo = {
-        gates(c) {
-            const spacing = flight(c, [1.15, 0.66]);
-            gates(c, { h: Math.round(lerp(5.4, 3.2, c.D)), spacing, count: c.int(3, 5), climb: clamp(Math.floor(3.2 * spacing / c.v), 1, 3), tips: c.D > 0.4 });
-        },
-        fences(c) {
-            const spacing = flight(c, [0.85, 0.52]), count = c.int(4, 6), x = c.x + 4;
-            c.spikes(x, count * spacing, 0);
-            for (let i = 0; i < count; i++) {
-                const sx = x + 2 + i * spacing;
-                const high = i % 2 === 1;
-                if (high) c.column(sx, 5 - (c.D > 0.6 ? 1 : 0), 8);
-                else {
-                    const top = 1 + Math.round(c.D * 2);
-                    c.column(sx, 0, top - 1);
-                    c.add(sx, top, 'spike');
-                }
-                if (i === 2) c.coin(sx, 5);
-            }
-            c.x = x + count * spacing + 3;
-        },
-        mines(c) {
-            minefield(c, { spacing: flight(c, [0.95, 0.52]), count: c.int(4, 5), rows: [2, 4, 6], type: c.D > 0.7 ? 'saw_big' : 'saw', carpet: true });
-        },
-        stairs(c) {
-            const spacing = flight(c, [0.65, 0.42]), x = c.x + 4;
-            const h = Math.round(lerp(5, 3.2, c.D)), top = 8 - h;
-            let b = 0, at = x;
-            for (let i = 0; i <= top * 2; i++) {
-                b = i <= top ? i : top * 2 - i;
-                for (let k = 0; k < spacing; k++) {
-                    if (b > 0) c.column(at + k, 0, b - 1);
-                    if (b + h + 1 <= 8) c.column(at + k, b + h + 1, 8);
-                }
-                c.add(at + spacing - 2, b, 'spike_small');
-                if (i === top) c.coin(at + 2, b + 2);
-                at += spacing;
-            }
-            c.x = at + 3;
-        },
-        drifters(c) {
-            minefield(c, { spacing: flight(c, [1.2, 0.72]), count: c.int(3, 4), rows: [3, 4], type: 'saw_move', carpet: true });
-        }
-    };
-    Object.assign(ufo, {
-        crushers(c) { crusherHall(c, flight(c, [1.2, 0.7])); },
-        inverted(c) { inverted(c, ufo.gates); },
-        mini(c) { shrunk(c, ufo.gates); },
-        buzzers(c) { minefield(c, { spacing: flight(c, [1.15, 0.65]), count: c.int(3, 4), rows: [3, 4, 5], type: 'saw_orbit', carpet: true }); },
-        warp(c) { warp(c, c.int(3, 4), 4); },
-        surge(c) { surge(c, ufo.fences); }
-    });
-    const UFO_MIN = { drifters: 0.2, stairs: 0.15, crushers: 0.25, inverted: 0.25, mini: 0.2, buzzers: 0.35, warp: 0.4, surge: 0.5 };
-
-    // ---------- ШАР и ПАУК: пары «опасность на полу, затем на потолке» ----------
-    // crossing — запас клеток (на скорости 1), который даёт время перелёта в формуле окна
-    function pairs(c, { crossing, len, count, hazard, shelf = 0, extra }) {
-        const gap = Math.max(shelf ? -2 : -4, Math.round(c.s * (10.8 * c.w - crossing) + 0.72) + (hazard === 'saw' ? 1 : 0));
-        // Шару нужно успеть долететь и приземлиться до следующего нажатия
-        if (crossing) len = Math.max(len, Math.ceil(c.s * (3.9 + 10.8 * c.w)) + 1 - gap);
-        let at = c.x + 4 + Math.ceil(c.s * 2);
-        for (let i = 0; i < count * 2; i++) {
-            const roof = i % 2 === 1;
-            const n = Math.max(1, Math.round(len * clamp(0.3 + c.D * 0.8, 0.3, 1)));
-            const y = roof ? (shelf ? shelf : 8) : 0;
-            const type = hazard === 'saw' ? 'saw_small' : roof ? 'spike_down' : 'spike';
-            const step = hazard === 'saw' ? 2 : 1;
-            // Опасности у краёв участка: именно края задают окно нажатия
-            for (let k = 0; k < len; k += step) if (k < Math.ceil(n / 2) || k >= len - Math.ceil(n / 2)) c.add(at + k, roof && shelf ? shelf - 1 : y, type);
-            if (shelf && roof) c.blocks(at - 1, len + 2, shelf);
-            if (i === 1) c.coin(at + len / 2, 0);
-            if (i === 2 && !shelf) c.coin(at + len / 2, 8);
-            if (extra) extra(at, len, roof);
-            at += len + gap;
-        }
-        c.x = at - gap + Math.ceil(c.J * 1.2);
-    }
-    const ballRun = c => Math.ceil(c.s * (4.2 + 5 * c.w) + c.v * c.rest * 0.6);
-    const ball = {
-        flips(c) { pairs(c, { crossing: 3.05, len: ballRun(c), count: c.int(1, 2 + Math.round(c.D)), hazard: 'spike' }); },
-        saws(c) { pairs(c, { crossing: 3.05, len: ballRun(c), count: c.int(1, 2), hazard: 'saw' }); },
-        pillars(c) {
-            pairs(c, {
-                crossing: 3.05, len: ballRun(c) + 1, count: 2, hazard: 'spike',
-                extra: (at, len, roof) => { c.add(at + 2, 4, roof ? 'decor_tech_node' : 'decor_ring'); c.add(at + len - 2, roof ? 8 : 0, roof ? 'saw' : 'saw'); }
-            });
-        },
-        islands(c) {
-            // Островки посередине: шар цепляется за них и пролетает лишь полкоридора
-            const len = ballRun(c), x = c.x + 5, count = c.int(2, 3);
-            let at = x;
-            for (let i = 0; i < count; i++) {
-                c.spikes(at + 2, len - 2, 0);
-                c.blocks(at, len, 5);
-                c.coin(at + len * 0.7, 4);
-                at += len + Math.ceil(c.J + c.v * (c.w + c.rest));
-            }
-            c.x = at;
-        },
-        greenOrbs(c) {
-            const x = c.x + 4, orb = x + 2, travel = Math.ceil(c.v * 0.45);
-            const n = 2 + Math.round(c.D * 4);
-            c.add(orb, 0, 'orb_blue');
-            c.spikes(orb + 3, n, 0);
-            const down = orb + Math.max(travel + 1, n + 1);
-            c.add(down, 8, 'orb_blue');
-            c.spikes(down + 3, n, 8);
-            c.coin(down + 1, 7);
-            c.x = down + 3 + n + Math.ceil(c.J);
-        }
-    };
-    Object.assign(ball, {
-        // Узкие качели: перекаты один за другим без передышки
-        rush(c) { pairs(c, { crossing: 3.05, len: Math.ceil(c.s * (4.1 + 4 * c.w)), count: c.int(3, 4), hazard: 'spike' }); },
-        buzzers(c) {
-            pairs(c, {
-                crossing: 3.05, len: ballRun(c) + 2, count: 2, hazard: 'spike',
-                extra: (at, len, roof) => { if (!roof) c.add(at + len / 2, 4, 'saw_orbit'); }
-            });
-        },
-        presses(c) {
-            // Прессы-перегородки въезжают то снизу, то сверху
-            const count = c.int(3, 4), step = Math.ceil(c.s * 4.6 + c.v * (c.w + c.rest * 0.7)) + 2;
-            let x = c.x + 6;
-            for (let i = 0; i < count; i++) {
-                const roof = i % 2 === 1;
-                c.column(x, roof ? 6 : 0, roof ? 8 : 2, roof ? 'block_drop' : 'block_rise');
-                if (i === 1) c.coin(x, 0);
-                x += step;
-            }
-            c.x = x + Math.ceil(c.J);
-        },
-        surge(c) { surge(c, ball.flips); }
-    });
-    const BALL_MIN = { saws: 0.15, pillars: 0.3, greenOrbs: 0.15, islands: 0.1, rush: 0.5, buzzers: 0.35, presses: 0.2, surge: 0.4 };
-
-    const spiderRun = c => Math.ceil(c.s * 2 + c.v * lerp(0.42, 0.08, c.D));
-    const spider = {
-        blink(c) { pairs(c, { crossing: 0, len: spiderRun(c), count: c.int(2, 3 + Math.round(c.D)), hazard: 'spike' }); },
-        sawBlink(c) { pairs(c, { crossing: 0, len: spiderRun(c) + 1, count: c.int(2, 3), hazard: 'saw' }); },
-        low(c) { pairs(c, { crossing: 0, len: spiderRun(c) + 2, count: c.int(2, 3), hazard: 'spike', shelf: c.int(4, 6) }); },
-        orbs(c) {
-            const x = c.x + 4, n = 3 + Math.round(c.D * 3);
-            c.add(x + 1, 0, 'orb_spider');
-            c.spikes(x + 3, n, 0);
-            const down = x + 3 + n + 2;
-            c.add(down, 8, 'orb_spider');
-            c.spikes(down + 2, n, 8);
-            c.coin(down + 1, 0);
-            c.x = down + 2 + n + Math.ceil(c.J);
-        },
-        columns(c) {
-            // Блоки разной высоты: паук телепортируется под них
-            const len = spiderRun(c) + 2, x = c.x + 5, count = c.int(2, 3);
-            let at = x;
-            for (let i = 0; i < count; i++) {
-                const y = c.int(3, 6);
-                c.blocks(at - 1, len + 2, y);
-                c.spikes(at + 1, len - 1, 0);
-                c.coin(at + len / 2, y - 1);
-                at += len + Math.ceil(c.v * (c.w + c.rest) + 4);
-            }
-            c.x = at;
-        }
-    };
-    Object.assign(spider, {
-        rush(c) { pairs(c, { crossing: 0, len: Math.ceil(c.s * 2) + 1, count: c.int(4, 5), hazard: 'spike' }); },
-        buzzers(c) {
-            pairs(c, {
-                crossing: 0, len: spiderRun(c) + 3, count: 2, hazard: 'spike',
-                extra: (at, len, roof) => c.add(at + len / 2, 4, 'saw_orbit')
-            });
-        },
-        warp(c) {
-            // Телепорт подбрасывает паука в воздух: приземлиться и сразу прыгнуть
-            const x = c.x + 5, count = c.int(2, 3);
-            let at = x;
-            for (let i = 0; i < count; i++) {
-                c.add(at, 4, 'tp_high');
-                const land = at + Math.ceil(c.v * 0.56);
-                const hazard = land + Math.ceil(c.v * (c.w + 0.03)) + 1;
-                c.spikes(at + 2, 3, 8);
-                c.spikes(hazard, 3, 0);
-                if (i === 1) c.coin(hazard + 1, 8);
-                const back = hazard + 3 + Math.ceil(c.v * (c.w + c.rest * 0.5)) + 1;
-                c.spikes(back, 3, 8);
-                at = back + 3 + Math.ceil(c.v * 0.2) + 2;
-            }
-            c.x = at + Math.ceil(c.J);
-        },
-        surge(c) { surge(c, spider.blink); }
-    });
-    const SPIDER_MIN = { sawBlink: 0.15, low: 0.2, columns: 0.1, rush: 0.62, buzzers: 0.35, warp: 0.4, surge: 0.45 };
-
-    // ---------- ВОЛНА: пол и потолок смертельны ----------
-    const wave = {
-        zigzag(c) {
-            tunnel(c, { h: Math.round(lerp(6.2, 3, c.D)), len: c.int(34, 54), per: Math.max(1, Math.round(c.s * lerp(2.2, 1.2, c.D))), spikes: c.D > 0.4 ? 4 : 0 });
-        },
-        slit(c) {
-            tunnel(c, { h: Math.round(lerp(4.6, 2.2, c.D)), len: c.int(22, 36), per: 400, spikes: c.D > 0.25 ? 3 : 0 });
-        },
-        gates(c) {
-            const spacing = flight(c, [0.75, 0.42]);
-            gates(c, { h: Math.round(lerp(5.4, 2.6, c.D)), spacing, count: c.int(4, 6), climb: clamp(Math.floor(spacing / c.s * 0.55), 1, 4) });
-        },
-        saws(c) {
-            minefield(c, { spacing: flight(c, [0.8, 0.4]), count: c.int(4, 6), rows: [2, 4, 6], type: c.D > 0.5 ? 'saw_big' : 'saw', carpet: c.D > 0.3 });
-        },
-        rotor(c) {
-            minefield(c, { spacing: flight(c, [1.0, 0.6]), count: c.int(3, 5), rows: [3, 4, 5], type: 'saw_move', carpet: false });
-        }
-    };
-    Object.assign(wave, {
-        mini(c) {
-            shrunk(c, () => tunnel(c, { h: c.demon ? 3 : 4, len: c.int(24, 38), per: Math.max(1, Math.round(c.s * 1.2)), spikes: 0 }));
-        },
-        buzzers(c) { minefield(c, { spacing: flight(c, [0.95, 0.55]), count: c.int(3, 5), rows: [2, 4, 6], type: 'saw_orbit', carpet: c.D > 0.6 }); },
-        warp(c) { warp(c, c.int(3, 4), c.demon ? 3 : 4); },
-        inverted(c) { inverted(c, wave.zigzag); },
-        surge(c) { surge(c, wave.zigzag); },
-        crushers(c) { crusherHall(c, flight(c, [0.9, 0.55])); }
-    });
-    const WAVE_MIN = { rotor: 0.2, slit: 0.1, mini: 0.4, buzzers: 0.3, warp: 0.35, inverted: 0.25, surge: 0.45, crushers: 0.2 };
-
-    const LIBRARY = { cube, ship, ufo, ball, spider, wave };
-    const MIN_D = { cube: CUBE_MIN, ship: SHIP_MIN, ufo: UFO_MIN, ball: BALL_MIN, spider: SPIDER_MIN, wave: WAVE_MIN };
-
-    function speedFor(D, role, rng) {
-        const table = D < 0.15 ? [0.8, 1, 1] : D < 0.4 ? [1, 1, 1.25] : D < 0.62 ? [1, 1.25, 1.25]
-            : D < 0.82 ? [1.25, 1.5, 1.5] : [1.5, 1.5, 1.8];
-        if (role === 'drop') return table[2];
-        if (role === 'rest') return table[0];
-        return table[rng() < 0.5 ? 0 : 1];
-    }
-
-    // Декор: только в воздухе и только там, где пусто
-    function decorate(c, from, to) {
-        const taken = new Set(c.objs.filter(o => o.x >= from - 1).map(o => o.x + ':' + o.y));
-        for (let x = from + c.int(1, 4); x < to; x += c.int(5, 10)) {
-            const y = c.int(3, 9);
-            if (taken.has(x + ':' + y)) continue;
-            const type = c.pick(c.style.decor);
-            c.add(x, y, type);
+    // Выполняет fn с эталонным игроком на месте настоящего
+    function withRun(run, fn) {
+        const saved = { activeLevel, player, dashActive, gameState, noclip: mhState.noclip };
+        activeLevel = { objects: run.sim };
+        player = run.ent;
+        gameState = 'PLAYING';
+        dashActive = !!run.dash;
+        mhState.noclip = false;
+        try {
+            return fn();
+        } finally {
+            run.dash = dashActive;
+            activeLevel = saved.activeLevel;
+            player = saved.player;
+            dashActive = saved.dashActive;
+            gameState = saved.gameState;
+            mhState.noclip = saved.noclip;
         }
     }
 
-    // spec: { seed, theme, length, D, sections: [{ mode, role, speed?, pats? }] }
-    function build(spec) {
-        const c = makeContext(spec.seed, spec.theme);
-        const end = spec.length - 30;
-        const accent = c.style.glow;
-        c.glow(3, 4);
-        c.add(6, 2, 'trig_color', { color: accent });
-        let mode = 'cube', speed = 1, index = 0;
-        const bags = {};
-        for (; c.x < end - 30; index++) {
-            const sec = spec.sections[index % spec.sections.length];
-            // У демонов нет лёгких секций: вступление и передышка остаются демонскими
-            const demon = spec.D > 0.62;
-            const scale = (demon ? { intro: 0.97, build: 1, drop: 1.04, rest: 0.95 } : { intro: 0.82, build: 0.94, drop: 1.06, rest: 0.7 })[sec.role];
-            c.D = clamp(spec.D * scale + (sec.role === 'drop' && !demon ? 0.02 : 0), demon ? 0.64 : 0, demon ? 1 : 0.6);
-            const nextSpeed = sec.speed || speedFor(spec.D, sec.role, c.rng);
-            c.block = c.style.blocks[index % c.style.blocks.length];
-            const start = c.x;
-            const checkpoint = { objs: c.objs.length, spots: c.spots.length };
-            if (sec.mode !== mode) c.add(start, 2, `portal_${sec.mode}`);
-            if (nextSpeed !== speed) c.add(start + 2, 2, SPEED_TYPE[nextSpeed]);
-            c.s = nextSpeed;
-            c.add(start + 3, 6, 'trig_color', { color: sec.role === 'drop' ? c.pick(['#f43f5e', '#facc15', '#d946ef']) : accent });
-            if (sec.role === 'drop') {
-                c.add(start + 4, 5, 'trig_pulse');
-                c.add(start + 5, 5, 'trig_shake');
-                c.add(start + 6, 5, 'trig_zoom', { zoom: 1.06 });
-            } else if (sec.role === 'rest') c.add(start + 6, 5, 'trig_zoom', { zoom: 0.96 });
-            else c.add(start + 6, 5, 'trig_zoom', { zoom: 1 });
-            // Разбег: после смены режима игрок успевает долететь до пола и осмотреться
-            c.x = start + Math.ceil(c.v * (demon ? 0.62 : 0.8)) + 5;
-            // Демоны меняют режимы чаще
-            const size = ({ intro: 70, build: 100, drop: 120, rest: 45 })[sec.role] * Math.max(1, nextSpeed) * (demon ? 0.75 : 1);
-            const secEnd = Math.min(end, start + size);
-            const lib = LIBRARY[sec.mode];
-            const allowed = Object.keys(lib).filter(k => (MIN_D[sec.mode][k] || 0) <= c.D + 0.02);
-            let placed = 0;
-            for (let guard = 0; guard < 12 && c.x < secEnd; guard++) {
-                // Новичкам достаются простые фрагменты, демонам — в основном сложные
-                const bag = bags[sec.mode] || (bags[sec.mode] = []);
-                let name = sec.pats?.[placed];
-                if (!name) {
-                    let i = bag.findIndex(n => allowed.includes(n));
-                    if (i === -1) {
-                        const fresh = c.demon ? allowed.concat(allowed.filter(n => (MIN_D[sec.mode][n] || 0) >= 0.3)) : allowed.slice();
-                        while (fresh.length) bag.push(fresh.splice(Math.floor(c.rng() * fresh.length), 1)[0]);
-                        i = bag.findIndex(n => allowed.includes(n));
+    function step(c, run, hold = false) {
+        withRun(run, () => rawPhysics.step(run.ent, DT, hold, true));
+        run.frames++;
+        const e = run.ent;
+        if (e.dead) {
+            const hit = run.sim.filter(o => Math.abs(o.x - e.x) < 1.2 && Math.abs(o.y - e.y) < 1.2).map(o => `${o.type}@${o.x},${o.y}`);
+            c.errors.push(`эталон погиб: ${c.mode} [${c.token}] x=${e.x.toFixed(1)} y=${e.y.toFixed(1)} vy=${e.vy.toFixed(1)} grav=${e.grav} ${hit.slice(0, 4).join(' ')}`);
+            e.dead = false;
+        }
+        const s = { x: e.x, y: e.y, mini: e.mini, ground: e.onGround, grav: e.grav };
+        const k = Math.floor(e.x);
+        if (!run.samples.has(k)) run.samples.set(k, []);
+        run.samples.get(k).push(s);
+        return s;
+    }
+
+    function press(run) {
+        withRun(run, () => rawPhysics.press(true));
+    }
+
+    // Не задевает ли объект эталонную траекторию, если игрок ошибётся по горизонтали на mt клеток
+    function clear(c, run, o, mt, vs = 0.02) {
+        const type = o.type;
+        const moving = type === 'saw_move' || type === 'saw_orbit' || type === 'saw_drop' || type === 'saw_pop' || type === 'block_drop' || type === 'block_rise' || type === 'block_move';
+        const reach = mt + (type === 'saw_orbit' ? 3.4 : SAW_RADIUS[type] ? SAW_RADIUS[type] + 0.4 : 1);
+        for (let k = Math.floor(o.x - reach); k <= o.x + reach; k++) {
+            for (const s of run.samples.get(k) || []) {
+                const shifts = moving ? [-mt, -mt / 2, 0, mt / 2, mt] : [0];
+                for (const shift of shifts) {
+                    const px = s.x + shift;
+                    const dx = px - o.x - (moving ? objectOffsetX(o, px) : 0);
+                    const dy = s.y - o.y - (moving ? objectOffsetY(o, px) : 0);
+                    const adx = Math.max(0, Math.abs(dx) - (moving ? 0.16 : mt));
+                    if (type.startsWith('block_')) { if (adx < 0.93 && Math.abs(dy) < 0.97 + vs) return false; }
+                    else if (type === 'spike' || type === 'spike_down') { if (adx < 0.37 && Math.abs(dy) < (s.mini ? 0.35 : 0.45) + vs) return false; }
+                    else if (type === 'spike_small') { if (adx < 0.31 && dy < 0.16 + vs && dy > -0.56 - vs) return false; }
+                    else if (type === 'spike_small_down') { if (adx < 0.31 && dy > -0.16 - vs && dy < 0.56 + vs) return false; }
+                    else if (SAW_RADIUS[type]) {
+                        const r = SAW_RADIUS[type] + (s.mini ? 0.19 : 0.31) + vs;
+                        if (adx * adx + dy * dy < r * r) return false;
                     }
-                    name = bag.splice(i, 1)[0];
                 }
-                const before = { x: c.x, objs: c.objs.length, spots: c.spots.length };
-                lib[name](c);
-                // Не влезающий в уровень фрагмент убираем целиком
-                if (c.x > end) {
-                    c.objs.length = before.objs;
-                    c.spots.length = before.spots;
-                    c.x = before.x;
+            }
+        }
+        return true;
+    }
+
+    // Ставит объект, только если траектория остаётся проходимой
+    function place(c, run, x, y, type, mt, vs, extra) {
+        if (y < 0 || y > 8 || c.cells.has(x + ',' + y) || !clear(c, run, { x, y, type }, mt, vs)) return null;
+        // Рядом с паучьим орбом блоков нет: паук телепортировался бы на них вместо потолка
+        if (type.startsWith('block_') && run.sim.some(o => o.type === 'orb_spider' && Math.abs(o.x - x) < 4)) return null;
+        return c.solid(x, y, type, extra);
+    }
+
+    function spot(c, s) {
+        const x = Math.round(s.x), y = Math.round(s.y);
+        if (Math.abs(s.x - x) < 0.5 && Math.abs(s.y - y) < 0.45 && y >= 0 && y <= 8) c.spots.push({ x, y });
+    }
+
+    // Триггеры, расставляемые прямо из хореографии
+    function effect(c, x, ch) {
+        x = Math.round(x);
+        const pal = PALETTES[c.spec.pal[c.section % c.spec.pal.length]];
+        if (ch === '!') c.put(x, 9, 'trig_flash', { color: pal[0], value: 0.55, dur: 0.4 });
+        else if (ch === '@') c.put(x, 10, 'trig_shake', { value: 8 + c.int(0, 6), dur: 0.5 });
+        else if (ch === '+') c.put(x, 11, 'trig_zoom', { value: 1.1, dur: 0.6 });
+        else if (ch === '-') c.put(x, 11, 'trig_zoom', { value: 0.9, dur: 0.6 });
+        else if (ch === '=') c.put(x, 11, 'trig_zoom', { value: 1, dur: 0.6 });
+        else if (ch === '~') {
+            c.put(x, 9, 'trig_tilt', { value: c.rng() < 0.5 ? -3.5 : 3.5, dur: 0.8 });
+            c.put(x + 22, 9, 'trig_tilt', { value: 0, dur: 1 });
+        } else if (ch === '%') c.put(x, 10, 'trig_particles', { value: LevelFormat.PARTICLE_KINDS.indexOf(c.style.rain), dur: 3.6 });
+        else if (ch === '&') c.put(x, 9, 'trig_beat', { dur: 3.4, color: pal[0] });
+        else return false;
+        return true;
+    }
+
+    // ---------- КУБ: ритм прыжков, орбов, батутов и платформ ----------
+    const ORB_OF = { o: 'orb_yellow', k: 'orb_pink', r: 'orb_red' };
+    const ORB_WAIT = { o: 0.4, k: 0.34, r: 0.5, jump: 0.36 };
+    const PAD_OF = { y: 'pad_yellow', Y: 'pad_red', i: 'pad_pink' };
+
+    function cubeSection(c, run, tokens, skin) {
+        const v = () => 10.8 * run.ent.speedMult;
+        const arcs = [];
+        const surfaces = [{ y: 0, up: true, from: run.ent.x, to: Infinity }];
+        let platform = null;
+        const walk = n => { for (let i = 0; i < n; i++) step(c, run); };
+        const land = () => {
+            let air = false, apex = null;
+            for (let i = 0; i < 200; i++) {
+                const s = step(c, run);
+                if (!s.ground) { air = true; if (!apex || s.y * s.grav > apex.y * s.grav) apex = s; }
+                else if (air || i > 6) break;
+            }
+            if (apex) spot(c, apex);
+        };
+        const jump = () => {
+            for (let i = 0; i < 6 && !run.ent.onGround && Math.abs(run.ent.vy) < 3; i++) step(c, run);
+            press(run);
+            step(c, run, true);
+        };
+        const wait = seconds => walk(Math.round(seconds * 60));
+        const orbHere = (type) => {
+            const y = clamp(Math.round(run.ent.y), 0, 8);
+            const o = c.put(Math.round(run.ent.x + 0.2), y, type);
+            run.sim.push(o);
+            c.cells.add(o.x + ',' + o.y);
+            return o;
+        };
+        const orb = type => { orbHere(type); jump(); };
+        const gate = (type, ahead = 2, y = 2) => { const o = c.put(Math.ceil(run.ent.x) + ahead, y, type); run.sim.push(o); return o; };
+        const base = () => platform ? platform.level : 0;
+        const endPlatform = (at) => {
+            if (!platform) return;
+            const end = Math.round(at);
+            for (const o of platform.blocks) {
+                if (o.x <= end) continue;
+                run.sim.splice(run.sim.indexOf(o), 1);
+                c.objs.splice(c.objs.indexOf(o), 1);
+                c.cells.delete(o.x + ',' + o.y);
+            }
+            platform.surface.to = end;
+            platform = null;
+        };
+        const openPlatform = (from, level) => {
+            const blocks = [];
+            for (let x = from; x < from + 110; x++) {
+                const o = c.solid(x, level - 1, c.block);
+                if (o) { blocks.push(o); run.sim.push(o); }
+            }
+            const surface = { y: level, up: true, from, to: Infinity };
+            surfaces.push(surface);
+            platform = { level, blocks, surface, from };
+        };
+        const dropPlatform = () => {
+            if (!platform) return;
+            endPlatform(run.ent.x + 2);
+            for (let i = 0; i < 40 && (run.ent.onGround && run.ent.y > 0.1); i++) step(c, run);
+            land();
+        };
+        // Прыжок на площадку выше: сначала холостой прогон, чтобы найти место приземления
+        const climb = () => {
+            const level = Math.min(5, base() + 1);
+            if (level === base()) return jump(), land();
+            const probe = { ent: { ...run.ent, trail: [] }, sim: run.sim, samples: new Map(), frames: 0, dash: false };
+            press(probe);
+            let at = null, rose = false, up = false;
+            for (let i = 0; i < 90 && at === null; i++) {
+                withRun(probe, () => rawPhysics.step(probe.ent, DT, false, true));
+                if (probe.ent.vy > 5) up = true;
+                if (up && probe.ent.vy < 0) rose = true;
+                if (rose && probe.ent.y <= level + 0.45) at = probe.ent.x;
+            }
+            if (at === null) return jump(), land();
+            const old = platform;
+            platform = null;
+            const from = Math.round(at - 0.2);
+            openPlatform(from, level);
+            if (old) {
+                const next = platform;
+                platform = old;
+                endPlatform(from - 1);
+                platform = next;
+            }
+            jump();
+            land();
+        };
+        const dress = (from, kind) => arcs.push({ from, to: run.ent.x, kind });
+
+        walk(Math.round(0.35 * 60));
+        const start = run.ent.x;
+        for (const token of tokens) {
+            c.token = token;
+            const head = token[0];
+            if (effect(c, run.ent.x + 4, head)) continue;
+            const pause = c.rest + (Number(token.match(/\d+/)?.[0] || 0)) * 0.1;
+            const word = token.replace(/\d+/g, '');
+            if (head >= '0' && head <= '9') { wait(Number(token) * 0.1); continue; }
+            wait(pause);
+            const from = run.ent.x;
+            const chain = word.slice(1);
+            const orbs = () => {
+                let last = 'jump';
+                for (const ch of chain) {
+                    if (!ORB_OF[ch]) continue;
+                    wait(ORB_WAIT[last]);
+                    orb(ORB_OF[ch]);
+                    last = ch;
+                }
+            };
+            if (head === 'j' || head === 'w' || head === 'W') {
+                jump();
+                land();
+                dress(from, head === 'w' ? 'saw' : head === 'W' ? 'tow' : null);
+            } else if (ORB_OF[head]) {
+                jump();
+                wait(ORB_WAIT.jump);
+                orb(ORB_OF[head]);
+                orbs();
+                land();
+                dress(from);
+            } else if (PAD_OF[head]) {
+                gate(PAD_OF[head], 1, run.ent.grav === 1 ? base() : 8);
+                for (let i = 0; i < 40 && run.ent.vy * run.ent.grav < 5; i++) step(c, run);
+                let last = head === 'Y' ? 'r' : 'o';
+                for (const ch of chain) {
+                    if (!ORB_OF[ch]) continue;
+                    wait(ORB_WAIT[last] + 0.06);
+                    orb(ORB_OF[ch]);
+                    last = ch;
+                }
+                land();
+                dress(from);
+            } else if (head === 'B') {
+                dropPlatform();
+                gate('pad_yellow', 1, 0);
+                for (let i = 0; i < 40 && run.ent.vy < 5; i++) step(c, run);
+                wait(0.24);
+                orb('orb_black');
+                land();
+                dress(from);
+            } else if (head === 'z') {
+                dropPlatform();
+                gate('pad_blue', 1, run.ent.grav === 1 ? 0 : 8);
+                for (let i = 0; i < 30 && run.ent.grav === (run.ent.y < 4 ? 1 : -1) && run.ent.onGround; i++) step(c, run);
+                walk(4);
+                land();
+                dress(from);
+            } else if (head === 'q' || head === 'g' || head === 's') {
+                dropPlatform();
+                jump();
+                wait(head === 'g' ? 0.3 : 0.22);
+                orb(head === 'q' ? 'orb_blue' : head === 'g' ? 'orb_green' : 'orb_spider');
+                walk(4);
+                land();
+                dress(from);
+            } else if (head === 'U') {
+                if (run.ent.grav === 1) climb();
+                else { jump(); land(); }
+                dress(from);
+            } else if (head === 'D') {
+                dropPlatform();
+                dress(from);
+            } else if (head === 'L') {
+                // Склон: въезд на площадку без нажатия
+                dropPlatform();
+                const x = Math.ceil(run.ent.x) + 2;
+                const slope = c.solid(x, 0, 'slope_45');
+                if (slope) run.sim.push(slope);
+                openPlatform(x + 2, 1);
+                walk(Math.ceil((x + 4 - run.ent.x) / v() * 60));
+            } else if (head === 'h' || head === 'H') {
+                jump();
+                wait(0.3);
+                orbHere(head === 'h' ? 'orb_dash' : 'orb_dash_up');
+                press(run);
+                const frames = Math.round((head === 'h' ? 0.55 + c.D * 0.35 : 0.22) * 60);
+                for (let i = 0; i < frames; i++) spot(c, step(c, run, true));
+                run.dash = false;
+                land();
+                dress(from);
+            } else if (head === 'T') {
+                // Телепорт на верхнюю дорогу
+                dropPlatform();
+                const x = Math.ceil(run.ent.x) + 3;
+                openPlatform(x - 1, 5);
+                gate('tp_high', x - Math.ceil(run.ent.x), 2);
+                walk(8);
+                land();
+                for (let i = 0; i < 30 && !(run.ent.onGround && run.ent.y > 4); i++) step(c, run);
+            } else if (head === '>' || head === '<') {
+                const i = clamp(SPEEDS.indexOf(run.ent.speedMult) + (head === '>' ? 1 : -1), c.demon ? 2 : 0, 4);
+                gate(SPEED_TYPE[i], 1, 3);
+                walk(14);
+            } else if (head === 'm' || head === 'M') {
+                gate(head === 'm' ? 'size_mini' : 'size_normal', 1, 3);
+                walk(14);
+            } else if (head === '(' || head === ')') {
+                // Лунная гравитация триггером: действует в точке пересечения, эталон проходит через неё же
+                const o = c.put(Math.ceil(run.ent.x) + 1, 11, 'trig_gravity', { value: head === '(' ? 0.65 : 1 });
+                run.sim.push({ ...o, y: 0 });
+                c.put(o.x, 9, 'trig_flash', { color: head === '(' ? '#c4b5fd' : '#e2e8f0', value: 0.35, dur: 0.3 });
+                c.put(o.x, 3, head === '(' ? 'grav_low' : 'grav_std');
+                walk(14);
+            } else c.errors.push(`неизвестное слово куба: ${token}`);
+        }
+        if (run.ent.grav === -1) {
+            wait(c.rest);
+            const from = run.ent.x;
+            gate('pad_blue', 1, 8);
+            for (let i = 0; i < 30 && run.ent.onGround; i++) step(c, run);
+            land();
+            dress(from);
+        }
+        dropPlatform();
+        walk(Math.round(0.25 * 60));
+        dressCube(c, run, surfaces, arcs, skin, start, run.ent.x - 2);
+        if (surfaces.length > 1) for (const s of surfaces.slice(1)) for (let x = s.from + 1; x < s.to; x += 5) if (s.y > 1) c.put(x, 0, 'deco_pillar', { h: s.y - 1, depth: 0 });
+    }
+
+    function dressCube(c, run, surfaces, arcs, skin, start, end) {
+        const mt = Math.max(0.12, 10.8 * run.ent.speedMult * c.win / 2);
+        const a = Math.floor(start), b = Math.floor(end);
+        let usedCeiling = false;
+        for (const list of run.samples.values()) if (list.some(s => s.grav === -1)) usedCeiling = true;
+        if (usedCeiling) surfaces.push({ y: 8, up: false, from: a, to: b });
+        const arcAt = x => arcs.find(r => x >= r.from - 0.5 && x <= r.to + 0.5);
+        for (const s of surfaces) {
+            const type = s.up ? 'spike' : 'spike_down';
+            let line = [];
+            const flush = () => {
+                if (!line.length) return;
+                // Легким уровням оставляем короткие связки шипов
+                const extra = s.y === 0 && s.up ? line.length - c.maxRun : 0;
+                if (extra > 0) line = line.slice(Math.floor(extra / 2), Math.floor(extra / 2) + c.maxRun);
+                const arc = arcAt(line[0]);
+                const kind = arc?.kind || (skin === 'alt' ? (arcs.indexOf(arc) % 2 ? 'saw' : null) : skin === 'saw' || skin === 'tow' || skin === 'pop' ? skin : null);
+                if (kind === 'saw' && s.y === 0) line.forEach((x, i) => { if (i % 2 === 0) place(c, run, x, 0, 'saw_small', mt - 0.15, 0); });
+                else if (kind === 'pop' && s.y === 0) line.forEach((x, i) => { if (!(i % 2 && place(c, run, x, 0, 'saw_pop', mt - 0.15, 0))) place(c, run, x, 0, 'spike', mt, 0); });
+                else if (kind === 'tow' && s.y === 0 && line.length > 1) {
+                    const mid = line[line.length >> 1];
+                    if (place(c, run, mid, 0, c.block, mt, 0.05)) place(c, run, mid, 1, 'spike', mt, 0);
+                    for (const x of line) place(c, run, x, 0, 'spike', mt, 0);
+                } else for (const x of line) place(c, run, x, s.y, type, mt, 0);
+                line = [];
+            };
+            for (let x = Math.max(a, Math.floor(s.from)); x <= Math.min(b, s.to); x++) {
+                const o = { x, y: s.y, type };
+                if (!c.cells.has(x + ',' + s.y) && clear(c, run, o, mt, 0)) line.push(x);
+                else flush();
+            }
+            flush();
+        }
+        const margin = mt + 0.2, vs = 0.2 + c.slack * 0.4;
+        if (skin === 'roof') {
+            for (let x = a + 2; x < b - 2; x++) {
+                for (let y = 3; y <= 8; y++) {
+                    if (!clear(c, run, { x, y, type: 'block_dark_neon' }, margin, vs + 0.5)) continue;
+                    if (!clear(c, run, { x, y: y + 1, type: 'block_dark_neon' }, margin, vs)) continue;
+                    place(c, run, x, y, c.block, margin, vs);
+                    if (y < 8 && x % 3 === 0) place(c, run, x, y - 1, 'spike_small_down', margin, vs);
                     break;
                 }
-                placed++;
-                c.x += Math.round(c.v * c.rest * 0.4);
             }
-            if (!placed) {
-                c.objs.length = checkpoint.objs;
-                c.spots.length = checkpoint.spots;
-                c.x = start;
-                break;
+        } else if (skin === 'hang') {
+            for (let x = a + 4; x < b - 3; x += 3) {
+                for (let y = 2; y <= 6; y++) {
+                    if (!clear(c, run, { x, y, type: 'spike_down' }, margin, vs + 0.25)) continue;
+                    if (place(c, run, x, y, 'spike_down', margin, vs)) c.put(x, y + 1, 'deco_chain', { h: 8 - y, depth: 0 });
+                    break;
+                }
             }
-            decorate(c, start, c.x);
-            mode = sec.mode;
-            speed = nextSpeed;
+        } else if (skin === 'press' || skin === 'gate') {
+            for (let x = a + 6; x < b - 4; x += 5 + c.int(0, 3)) {
+                for (let y = 3; y <= 6; y++) {
+                    const type = skin === 'press' ? 'block_drop' : c.block;
+                    if (!clear(c, run, { x, y, type }, margin, vs)) continue;
+                    for (let k = y; k <= 8; k++) place(c, run, x, k, type, margin, vs);
+                    break;
+                }
+            }
+        } else if (skin === 'mine' || skin === 'orbit') {
+            for (let x = a + 5; x < b - 4; x += (skin === 'mine' ? 3 : 7) + c.int(0, 3)) {
+                const type = skin === 'mine' ? c.pick(['saw_small', 'saw']) : c.pick(['saw_orbit', 'saw_move']);
+                for (let tries = 0; tries < 6; tries++) if (place(c, run, x, c.int(2, 7), type, margin, vs)) break;
+            }
         }
+    }
 
-        // Три монеты: по одной из каждой трети собранной части уровня
+    // ---------- ПОЛЁТ: трасса из высот, стены строятся вокруг неё ----------
+    function flightSection(c, run, tokens, style) {
+        const mode = run.ent.mode;
+        const v = 10.8 * run.ent.speedMult;
+        const entry = run.ent.x;
+        let hold = false, since = 20, y = 3.5;
+        const fly = (target, frames) => {
+            for (let i = 0; i < frames; i++, since++) {
+                const e = run.ent;
+                if (mode === 'ship') {
+                    if (i % 4 === 0) hold = (target - (e.y + e.vy * 0.26)) * e.grav > 0;
+                } else {
+                    hold = false;
+                    if (since >= 9 && (target - (e.y + e.vy * 0.14)) * e.grav > 0.5 && e.vy * e.grav < 2.5) { press(run); hold = true; since = 0; }
+                }
+                const s = step(c, run, hold);
+                if (i % 9 === 4) spot(c, s);
+            }
+        };
+        // Волна идёт прямыми под 45 градусов до заданной высоты
+        const leg = target => {
+            const e = run.ent;
+            const dir = target > e.y ? 1 : -1;
+            hold = dir * e.grav > 0;
+            for (let i = 0; i < 120; i++) {
+                const s = step(c, run, hold);
+                if (i % 7 === 3) spot(c, s);
+                if ((s.y - target) * dir >= 0 && i >= 2) break;
+            }
+        };
+        if (mode === 'wave') { leg(4.5); leg(2.5); leg(4.5); leg(3); leg(4.5); }
+        else fly(y, 62);
+        const from = entry + v * 0.7;
+        for (const token of tokens) {
+            if (effect(c, run.ent.x + 5, token[0])) continue;
+            if (token === 'm' || token === 'M') {
+                const o = c.put(Math.ceil(run.ent.x) + 1, 3, token === 'm' ? 'size_mini' : 'size_normal');
+                run.sim.push(o);
+                continue;
+            }
+            for (const ch of token) {
+                if (ch < '0' || ch > '9') { c.errors.push(`неизвестная высота: ${token}`); continue; }
+                let target = clamp(Number(ch), 1, 7);
+                if (mode === 'wave') {
+                    const e = run.ent;
+                    if (Math.abs(target - e.y) < c.leg) {
+                        const dir = target >= e.y ? 1 : -1;
+                        target = e.y + dir * c.leg;
+                        if (target < 1 || target > 7) target = e.y - dir * c.leg;
+                    }
+                    leg(clamp(target, 1, 7));
+                } else fly(target, Math.round((mode === 'ship' ? c.shipT : c.ufoT) * 60));
+            }
+        }
+        const to = run.ent.x;
+        const tail = Math.round(0.45 * 60);
+        if (mode === 'wave') { const end = run.ent.x + v * 0.45; while (run.ent.x < end) { leg(clamp(run.ent.y + 1.2, 1, 6.5)); leg(clamp(run.ent.y - 1.2, 1.5, 7)); } }
+        else fly(clamp(run.ent.y, 2, 5), tail);
+        carve(c, run, style, mode, from, to);
+    }
+
+    function carve(c, run, style, mode, from, to) {
+        const v = 10.8 * run.ent.speedMult;
+        const mt = Math.max(0.1, v * c.win / 2 * (mode === 'ufo' ? 0.8 : 1));
+        const base = c.slack * (mode === 'wave' ? 0.85 : mode === 'ufo' ? 0.75 : 1) * (style === 'tunnel' ? 0.55 : 1);
+        const ramp = v * 0.8, a = Math.ceil(from), b = Math.floor(to);
+        const funnel = x => 7 * Math.max(0, 1 - (x - a) / ramp) + 5 * Math.max(0, 1 - (b - x) / (v * 0.3));
+        const bounds = [];
+        for (let x = a; x <= b; x++) {
+            let lo = 99, hi = -99;
+            const reach = 0.95 + mt;
+            for (let k = Math.floor(x - reach); k <= x + reach; k++) {
+                for (const s of run.samples.get(k) || []) {
+                    if (Math.abs(s.x - x) >= reach) continue;
+                    lo = Math.min(lo, s.y);
+                    hi = Math.max(hi, s.y);
+                }
+            }
+            const slack = base + funnel(x);
+            bounds.push({ x, fr: Math.floor(lo - 0.98 - slack), cr: Math.ceil(hi + 0.98 + slack), slack });
+        }
+        const vs = base * 0.75;
+        const put = (x, y, type, extra) => place(c, run, x, y, type, mt, vs, extra);
+        const column = (x, from2, to2, type = c.block) => { for (let y = Math.max(0, from2); y <= Math.min(8, to2); y++) put(x, y, type); };
+        const lips = (g, every = 1) => {
+            if (g.x % every) return;
+            if (g.fr >= -1 && g.fr < 7) put(g.x, g.fr + 1, g.fr < 0 ? 'spike' : 'spike_small');
+            if (g.cr <= 9 && g.cr > 1) put(g.x, g.cr - 1, g.cr > 8 ? 'spike_down' : 'spike_small_down');
+        };
+        const carpet = g => { put(g.x, 0, 'spike'); put(g.x, 8, 'spike_down'); };
+        const walls = (g, type) => { column(g.x, 0, g.fr, type); column(g.x, g.cr, 8, type); };
+        // Сплошная кромка без дыр: тянется до соседней высоты
+        const ribbon = (i, type = c.block) => {
+            const g = bounds[i], p = bounds[i - 1] || g, n = bounds[i + 1] || g;
+            if (g.fr >= 0) column(g.x, Math.max(0, Math.min(g.fr, p.fr, n.fr)), g.fr, type);
+            if (g.cr <= 8) column(g.x, g.cr, Math.min(8, Math.max(g.cr, p.cr, n.cr)), type);
+        };
+        const P = Math.max(4, Math.round(v * (mode === 'ship' ? 0.5 : 0.46) * (1.25 - c.D * 0.4)));
+        const scatter = (types, every, rows = [0, 8]) => {
+            for (let x = a + 4; x < b - 2; x += every) for (let t = 0; t < 7; t++) if (put(x + c.int(0, 1), c.int(rows[0], rows[1]), c.pick(types))) break;
+        };
+        bounds.forEach((g, i) => {
+            const m = (g.x - a) % P;
+            if (style === 'canyon' || style === 'tunnel') { walls(g); lips(g, 2); }
+            else if (style === 'steps') {
+                const group = bounds.slice(i - (g.x % 3), i - (g.x % 3) + 3).filter(Boolean);
+                column(g.x, 0, Math.min(...group.map(h => h.fr)));
+                column(g.x, Math.max(...group.map(h => h.cr)), 8);
+                if (g.x % 3 === 1) lips(g);
+            } else if (style === 'gates') {
+                if (m < 2) { walls(g); lips(g); } else carpet(g);
+            } else if (style === 'needle') {
+                if (m === 0) {
+                    const side = ((g.x - a) / P) % 3;
+                    if (side !== 1) { column(g.x, 0, g.fr); put(g.x, g.fr + 1, 'spike'); }
+                    if (side !== 0) { column(g.x, g.cr, 8); put(g.x, g.cr - 1, 'spike_down'); }
+                } else carpet(g);
+            } else if (style === 'ribbon') { ribbon(i, 'block_glass'); carpet(g); lips(g, 3); }
+            else if (style === 'bars') {
+                ribbon(i);
+                if (m < P * 0.65) { column(g.x, g.fr - 1, g.fr); column(g.x, g.cr, g.cr + 1); }
+                carpet(g);
+            } else if (style === 'crystal') {
+                for (let y = 0; y <= 8; y++) if ((y <= g.fr || y >= g.cr) && ((g.x + y) % 2 === 0 || y === g.fr || y === g.cr)) put(g.x, y, 'block_crystal');
+                lips(g, 4);
+            } else if (style === 'spikes') {
+                carpet(g);
+                for (let y = 1; y <= 7; y++) if ((g.x * 3 + y * 5) % 7 === 0 && (y <= g.fr + 1 || y >= g.cr - 1)) put(g.x, y, y > (g.fr + g.cr) / 2 ? 'spike_down' : 'spike');
+                lips(g, 3);
+            } else if (style === 'doors') {
+                ribbon(i); carpet(g);
+                const group = c.group + Math.floor((g.x - a) / P);
+                if (m < 2 && g.cr <= 7 && funnel(g.x) === 0 && group <= 80) {
+                    const lift = 3;
+                    for (let y = g.cr; y <= 8; y++) {
+                        if (!clear(c, run, { x: g.x, y, type: c.block }, mt, vs)) continue;
+                        // Верхняя створка поставлена выше и опускается триггером до подлёта
+                        if (y + lift <= 11 && !c.cells.has(g.x + ',' + y)) { c.cells.add(g.x + ',' + y); c.put(g.x, y + lift, 'block_metal', { group }); }
+                    }
+                    column(g.x, 0, g.fr);
+                    if (m === 0) c.put(Math.max(0, g.x - 17), 11, 'trig_move', { target: group, dy: -lift, dur: 0.75, ease: g.x % 2 ? 'bounce' : 'backInOut' });
+                }
+            } else if (style === 'press') {
+                carpet(g);
+                if (m < 2) { column(g.x, 0, g.fr, 'block_rise'); column(g.x, g.cr, 8, 'block_drop'); }
+            } else if (style === 'pistons') {
+                carpet(g);
+                if (Math.floor(g.x / 6) % 2 === 0) { column(g.x, 0, g.fr - 0, 'block_move'); column(g.x, g.cr, 8, 'block_move'); }
+            } else if (style === 'rings') {
+                carpet(g);
+                if (m < 3) {
+                    const out = m === 1 ? 0 : 1;
+                    for (let k = 0; k < 4; k += 2) { put(g.x, g.fr + 1 - out - k, 'saw_small'); put(g.x, g.cr - 1 + out + k, 'saw_small'); }
+                    if (m === 1) { column(g.x, 0, g.fr - 3); column(g.x, g.cr + 3, 8); }
+                }
+            } else if (style === 'teeth') {
+                column(g.x, 0, Math.min(g.fr, g.x % 4 < 2 ? 8 : g.fr - 2));
+                column(g.x, Math.max(g.cr, g.x % 4 >= 2 ? 0 : g.cr + 2), 8);
+                lips(g);
+            } else if (style === 'saws') {
+                carpet(g);
+                if (g.x % 3 === 0) {
+                    for (let y = g.fr; y > g.fr - 2; y--) if (put(g.x, y + 1, 'saw')) break;
+                    for (let y = g.cr; y < g.cr + 2; y++) if (put(g.x, y - 1, 'saw')) break;
+                }
+            } else carpet(g);
+        });
+        if (style === 'mines') scatter(['saw', 'saw_small', 'saw'], 2);
+        else if (style === 'giants') scatter(['saw_big'], 3);
+        else if (style === 'pendulum') { scatter(['saw_move', 'saw_orbit'], Math.max(3, P - 2), [2, 6]); scatter(['saw_small'], 4); }
+        else if (style === 'drops') { scatter(['saw_drop', 'saw_pop'], 3, [0, 7]); }
+        else if (style === 'bars' || style === 'ribbon') scatter(['saw_small'], P);
+        if (style === 'doors') c.group = Math.min(81, c.group + Math.ceil((b - a) / P) + 1);
+    }
+
+    // ---------- ШАР и ПАУК: чередование поверхностей ----------
+    const SHELF = { v: 5, w: 6, x: 7 };
+    function flipSection(c, run, tokens, skin) {
+        const mode = run.ent.mode;
+        const v = 10.8 * run.ent.speedMult;
+        const walk = n => { for (let i = 0; i < n; i++) { const s = step(c, run); if (i % 5 === 2) spot(c, s); } };
+        const surfaces = [{ y: 0, up: true }, { y: 8, up: false }];
+        walk(Math.round(0.62 * 60));
+        const start = run.ent.x;
+        let shelf = 0;
+        const flip = (kind, units) => {
+            const seconds = (mode === 'ball' ? 0.37 / Math.sqrt(run.ent.gscale) : 0.17) + c.win * 1.25 + c.rest * 0.5 + units * 0.07;
+            if (kind === 'p') {
+                const o = c.put(Math.ceil(run.ent.x) + 1, run.ent.grav === 1 ? 0 : Math.round(run.ent.y), 'pad_blue');
+                run.sim.push(o); c.cells.add(o.x + ',' + o.y);
+                const grav = run.ent.grav;
+                for (let i = 0; i < 30 && run.ent.grav === grav; i++) step(c, run);
+            } else if (kind === 'q') {
+                // Голубой орб в воздухе: перекат, обрыв и перекат обратно
+                press(run); step(c, run, true);
+                walk(mode === 'ball' ? 9 : 2);
+                const o = c.put(Math.round(run.ent.x + 0.2), clamp(Math.round(run.ent.y), 0, 8), mode === 'ball' ? 'orb_blue' : 'orb_spider');
+                run.sim.push(o); c.cells.add(o.x + ',' + o.y);
+                press(run); step(c, run, true);
+            } else { press(run); step(c, run, true); }
+            walk(Math.round(seconds * 60));
+        };
+        for (const token of tokens) {
+            c.token = token;
+            if (effect(c, run.ent.x + 4, token[0])) continue;
+            let kind = '';
+            for (const ch of token) {
+                if (SHELF[ch]) { shelf = SHELF[ch]; continue; }
+                if (ch === 'p' || ch === 'q') { kind = ch; continue; }
+                if (ch < '0' || ch > '9') { c.errors.push(`неизвестный перекат: ${token}`); continue; }
+                if (shelf && run.ent.grav === 1) {
+                    // Полка вместо потолка на время этой фазы и обратного переката
+                    const from = Math.floor(run.ent.x) - 1;
+                    const len = Math.ceil(v * (0.45 + c.win * 1.25 + c.rest * 0.5 + Number(ch) * 0.07)) + 2;
+                    for (let x = from; x <= from + len; x++) { const o = c.solid(x, shelf, c.block); if (o) run.sim.push(o); }
+                    surfaces.push({ y: shelf - 1, up: false, from, to: from + len });
+                    shelf = 0;
+                }
+                flip(kind, Number(ch));
+                kind = '';
+            }
+        }
+        if (run.ent.grav === -1) flip('', 1);
+        walk(Math.round(0.2 * 60));
+        const end = run.ent.x - 1;
+        const mt = Math.max(0.1, v * c.win / 2);
+        const a = Math.floor(start), b = Math.floor(end);
+        for (const s of surfaces) {
+            const type = s.up ? 'spike' : 'spike_down';
+            for (let x = Math.max(a, s.from || 0); x <= Math.min(b, s.to || Infinity); x++) {
+                if (skin === 'saw') { if (x % 2 === 0) place(c, run, x, s.y, 'saw_small', Math.max(0, mt - 0.15), 0); }
+                else if (skin === 'pop' && x % 4 === 0 && s.y === 0 && place(c, run, x, 0, 'saw_pop', mt - 0.1, 0)) continue;
+                else place(c, run, x, s.y, type, mt, 0.02);
+            }
+        }
+        const margin = mt + 0.15, vs = 0.18 + c.slack * 0.35;
+        const every = (n, fn) => { for (let x = a + 3; x < b - 1; x += n + c.int(0, 1)) fn(x); };
+        if (skin === 'mid') every(3, x => { for (let t = 0; t < 4; t++) if (place(c, run, x, c.int(2, 6), c.pick(['saw', 'saw_small']), margin, vs)) break; });
+        else if (skin === 'orbit') every(6, x => { for (let t = 0; t < 4; t++) if (place(c, run, x, c.int(3, 5), 'saw_orbit', margin, vs)) break; });
+        else if (skin === 'cage') for (let x = a + 2; x < b; x++) for (let y = 2; y <= 6; y++) { if ((x + y) % 2 === 0) place(c, run, x, y, c.block, margin, vs); }
+        else if (skin === 'rails') for (let x = a + 2; x < b; x++) { if (x % 9 < 6) place(c, run, x, 3 + (Math.floor(x / 9) % 3), c.block, margin, vs); }
+        else if (skin === 'stal' || skin === 'press') every(4, x => {
+            const up = c.rng() < 0.5;
+            const depth = c.int(2, 4);
+            for (let k = 0; k < depth; k++) {
+                const type = skin === 'press' ? (up ? 'block_rise' : 'block_drop') : c.block;
+                if (!place(c, run, x, up ? k : 8 - k, type, margin, vs)) break;
+            }
+        });
+        else if (skin === 'big') every(5, x => { for (let t = 0; t < 4; t++) if (place(c, run, x, c.int(2, 6), 'saw_big', margin, vs)) break; });
+    }
+
+    // ---------- Декор секции ----------
+    const MOTIFS = {
+        bars: (c, x, add) => { add(x, c.int(2, 10), 'deco_bar', { w: c.int(3, 11), depth: c.int(0, 1) }); add(x + 3, c.int(1, 9), 'deco_bar', { w: c.int(2, 6), depth: 2 }); return c.int(5, 8); },
+        blocks: (c, x, add) => { add(x, c.int(1, 7), 'deco_block', { w: c.int(2, 5), h: c.int(1, 4), depth: c.int(1, 2) }); add(x + 2, c.int(7, 10), 'deco_block', { w: c.int(1, 3), h: 1, depth: 0 }); return c.int(5, 8); },
+        pillars: (c, x, add) => { add(x, 0, 'deco_pillar', { h: c.int(3, 9), depth: c.int(1, 2) }); add(x + c.int(2, 3), 0, 'deco_pillar', { h: c.int(2, 6), depth: 2 }); return c.int(6, 9); },
+        chains: (c, x, add) => { const h = c.int(2, 5); add(x, 11 - h, 'deco_chain', { h, depth: c.int(0, 1) }); add(x + 2, 7, 'deco_chain', { h: 4, depth: 2 }); return c.int(4, 7); },
+        windows: (c, x, add) => { add(x, c.int(0, 2), 'deco_window', { w: c.int(3, 6), h: c.int(3, 8), depth: 2 }); return c.int(6, 9); },
+        rings: (c, x, add) => { add(x, c.int(2, 8), 'deco_ring', { w: c.int(1, 4), depth: c.int(1, 2) }); return c.int(6, 10); },
+        arches: (c, x, add) => { add(x, 0, 'deco_arch', { w: c.int(6, 10), h: c.int(6, 10), depth: 1 }); return c.int(10, 14); },
+        rays: (c, x, add) => { add(x, 0, 'deco_ray', { w: c.int(1, 3), h: 11, depth: c.int(1, 2) }); return c.int(6, 11); },
+        cables: (c, x, add) => { add(x, c.int(7, 10), 'deco_cable', { w: c.int(6, 12), depth: c.int(0, 1) }); return c.int(6, 9); },
+        hexes: (c, x, add) => { add(x, c.int(1, 8), 'deco_hex', { w: c.int(1, 3), depth: c.int(1, 2) }); add(x + 2, c.int(3, 10), 'deco_hex', { w: 1, depth: 0 }); return c.int(5, 8); },
+        eq: (c, x, add) => { add(x, 0, 'deco_eq', { w: c.int(5, 10), h: c.int(2, 5), depth: 2 }); return c.int(8, 12); },
+        crystals: (c, x, add) => { add(x, 0, 'deco_crystal', { h: c.int(2, 6), depth: c.int(1, 2) }); add(x + 3, c.int(8, 9), 'deco_crystal', { h: 2, depth: 1 }); return c.int(5, 9); },
+        girders: (c, x, add) => { add(x, c.int(5, 10), 'deco_girder', { w: c.int(4, 9), depth: c.int(0, 1) }); add(x + 1, 0, 'deco_girder', { w: c.int(2, 4), depth: 2 }); return c.int(7, 10); }
+    };
+
+    function decorate(c, from, to, pal) {
+        const add = (x, y, type, extra) => { if (x < to + 4) c.put(x, y, type, { color: c.rng() < 0.7 ? pal[0] : c.alt, ...extra }); };
+        for (const motif of c.spec.motifs) for (let x = from + c.int(0, 4); x < to; x += MOTIFS[motif](c, x, add));
+        for (let x = from + 1; x < to; x += c.int(6, 9)) add(x, 0, 'deco_strip', { w: c.int(3, 7), depth: 0 });
+        for (let x = from + 2; x < to; x += c.int(9, 13)) add(x, 11, 'deco_bar', { w: c.int(6, 10), depth: 0 });
+        for (let x = from + c.int(2, 6); x < to; x += c.int(8, 13)) {
+            const y = c.int(5, 10);
+            if (!c.cells.has(x + ',' + y)) c.put(x, y, c.pick(c.style.decor));
+        }
+        for (let x = from + c.int(3, 9); x < to; x += c.int(14, 22)) c.put(x, c.int(3, 8), 'neon_orb_glow', { color: pal[0] });
+    }
+
+    // Триггеры секции: смена палитры, появление объектов, камера и «фишки» уровня.
+    // Номера групп: 1–80 — створки на пути, 81–99 — декоративные конструкции (по кругу не используются)
+    function direct(c, section, from, to) {
+        const { spec } = c;
+        const pal = PALETTES[spec.pal[section.index % spec.pal.length]];
+        const drop = section.flags.includes('!') || section.flags.includes('*');
+        const star = section.flags.includes('*');
+        const x = Math.round(from), len = Math.round(to - from);
+        const sec = cells => Math.round(cells / 10.8 * 100) / 100;
+        const rain = LevelFormat.PARTICLE_KINDS.indexOf(c.style.rain);
+        c.put(x, 11, 'trig_color', { color: pal[0], dur: 1.3 });
+        c.put(x, 10, 'trig_bg', { color: pal[1], dur: 1.7 });
+        c.put(x, 9, 'trig_ground', { color: pal[2], dur: 1.1 });
+        c.put(x + 1, 11, 'trig_appear', { value: LevelFormat.APPEAR_STYLES.indexOf(APPEAR[spec.appear[section.index % spec.appear.length]]) });
+        const flying = section.mode === 'ship' || section.mode === 'wave' || section.mode === 'ufo';
+        c.put(x + 2, 10, 'trig_zoom', { value: drop ? (flying ? 1 : 1.07) : flying ? 0.93 : section.mode === 'cube' ? 1 : 0.96, dur: 1 });
+        const has = ch => spec.fx.includes(ch);
+        if (drop) {
+            c.put(x + 3, 9, 'trig_flash', { color: pal[0], value: 0.5, dur: 0.5 });
+            c.put(x + 3, 10, 'trig_shake', { value: 7 + Math.round(c.D * 7), dur: 0.35 });
+            c.put(x + 4, 11, 'trig_beat', { dur: Math.min(10, sec(Math.max(10, len - 8))), color: pal[0] });
+            if (has('P') || star) c.put(x + 5, 9, 'trig_particles', { value: rain, dur: Math.min(10, sec(Math.max(10, len - 6))) });
+        } else if (has('B') && section.index % 2) c.put(x + 4, 11, 'trig_pulse', { color: pal[0], value: 0.7, dur: 1.5 });
+        if (has('T') && (drop || section.index % 3 === 2)) {
+            c.put(x + 6, 9, 'trig_tilt', { value: section.index % 2 ? -2.6 : 2.6, dur: 1.3 });
+            c.put(x + len - 10, 9, 'trig_tilt', { value: 0, dur: 0.8 });
+        }
+        if (has('C') && section.index % 2 === 0) {
+            c.put(x + 8, 10, 'trig_camera', { dy: section.index % 4 ? -1 : 1.4, dur: 1.1, ease: 'sineInOut' });
+            c.put(x + len - 12, 10, 'trig_camera', { dy: 0, dur: 0.9, ease: 'sineInOut' });
+        }
+        const decoGroup = () => (c.deco < 99 ? ++c.deco : 0);
+        if ((has('M') && section.index % 2 === 0) || star) {
+            // Декоративные фермы: одна конструкция съезжается по триггерам, целой группой
+            const group = decoGroup(), down = c.rng() < 0.5;
+            if (group) {
+                for (let at = x + 24; at < x + len - 4; at += 16) {
+                    const y = down ? 11 : 4;
+                    c.put(at, y, 'deco_girder', { w: 6, depth: 0, group, color: pal[0] });
+                    c.put(at + 1, y - 1, 'deco_bar', { w: 4, depth: 0, group, color: c.alt });
+                }
+                c.put(x + 12, 11, 'trig_move', { target: group, dy: down ? -3 : 3, dur: 1, ease: c.pick(['bounce', 'backInOut', 'elastic', 'sineInOut']) });
+                c.put(x + Math.round(len * 0.62), 11, 'trig_move', { target: group, dx: -3, dy: down ? 2 : -2, dur: 0.9, ease: 'sineInOut' });
+                if (star) c.put(x + Math.round(len * 0.4), 11, 'trig_color', { target: group, color: '#ffffff', dur: 0.8 });
+            }
+        }
+        if ((has('A') && section.index % 2) || star) {
+            // «Свет гаснет и загорается»: дальние панели уходят в прозрачность и возвращаются
+            const group = decoGroup();
+            if (group) {
+                for (let at = x + 14; at < x + len; at += 11) c.put(at, c.int(1, 5), 'deco_block', { w: c.int(3, 5), h: c.int(3, 5), depth: 1, group, color: pal[0] });
+                c.put(x + 8, 9, 'trig_alpha', { target: group, value: 0.08, dur: 0.3 });
+                c.put(x + Math.round(len * 0.4), 9, 'trig_alpha', { target: group, value: 1, dur: 0.4 });
+                c.put(x + Math.round(len * 0.75), 9, 'trig_pulse', { target: group, color: '#ffffff', value: 1, dur: 0.8 });
+            }
+        }
+        show(c, section, x, len, pal, sec);
+        if (star) {
+            // Фирменный момент уровня: кольца у горизонта крутятся и растут, ворота гаснут за спиной
+            const spin = decoGroup(), gone = decoGroup();
+            if (spin) {
+                for (let k = 0; k < 4; k++) c.put(x + 26 + k * 4, 5 + (k % 2) * 3, 'deco_hex', { w: 1 + (k % 2), depth: 0, group: spin, color: c.alt });
+                c.put(x + 14, 8, 'trig_rotate', { target: spin, value: spec.seed % 2 ? 180 : -180, dur: 3, ease: 'sineInOut' });
+                c.put(x + 30, 8, 'trig_scale', { target: spin, value: 1.6, dur: 1.2, ease: 'elastic' });
+            }
+            if (gone) {
+                for (let k = 0; k < 3; k++) c.put(x + 18 + k * 12, 0, 'deco_arch', { w: 7, h: 9, depth: 0, group: gone, color: pal[0] });
+                c.put(x + Math.round(len * 0.55), 8, 'trig_toggle', { target: gone, value: 0 });
+                c.put(x + Math.round(len * 0.68), 8, 'trig_toggle', { target: gone, value: 1 });
+            }
+        }
+    }
+
+    // Репертуар эффектов. Каждый уровень получает свой набор и порядок: шаг по списку зависит от номера уровня.
+    // Декоративные группы всегда в воздухе за дорогой и не мешают читать препятствия
+    const ACTS = {
+        emitter: (c, x, len, pal) => { for (let at = x + 22; at < x + len - 6; at += 34) c.put(at, 0, 'trig_emitter', { color: pal[0], value: c.int(0, 3), dur: 3.5 }); },
+        burst: (c, x, len, pal) => { c.put(x + 12, 7, 'trig_burst', { color: pal[0], value: 3 }); c.put(x + Math.round(len * 0.6), 6, 'trig_burst', { color: c.alt, value: 4 }); },
+        ring: (c, x, len, pal) => { for (let at = x + 14; at < x + len; at += 28) c.put(at, 11, 'trig_ring', { color: pal[0], value: 2 }); },
+        lasers: (c, x, len, pal, sec) => c.put(x + 10, 11, 'trig_lasers', { color: pal[0], value: c.int(3, 6), dur: Math.min(10, sec(len - 16)) }),
+        weather: (c, x, len) => { c.put(x + 6, 11, 'trig_weather', { value: c.int(1, 4) }); c.put(x + len - 4, 11, 'trig_weather', { value: 0 }); },
+        dark: (c, x, len) => { c.put(x + 16, 11, 'trig_dark', { value: 0.55, dur: 0.8 }); c.put(x + Math.round(len * 0.65), 11, 'trig_dark', { value: 0, dur: 0.8 }); },
+        blur: (c, x, len) => { c.put(x + 12, 11, 'trig_blur', { value: 0.8, dur: 0.5 }); c.put(x + Math.round(len * 0.7), 11, 'trig_blur', { value: 0, dur: 0.8 }); },
+        trail: (c, x, len, pal, sec) => c.put(x + 4, 11, 'trig_trail', { color: pal[0], value: 1, dur: Math.min(10, sec(len - 8)) }),
+        counter: (c, x, len, pal) => c.put(x + 3, 11, 'trig_counter', { color: pal[0], value: 3, dur: 1.4 }),
+        swap: (c, x, len) => { c.put(x + Math.round(len * 0.45), 11, 'trig_swap', { dur: 0.4 }); c.put(x + len - 6, 11, 'trig_swap', { dur: 0.4 }); },
+        hide: (c, x) => {
+            // Игрок на мгновение «телепортируется»: только на пустом разбеге в начале секции
+            c.put(x + 3, 11, 'trig_hide', { value: 1 });
+            c.put(x + 3, 3, 'trig_ring', { color: '#ffffff', value: 3 });
+            c.put(x + 7, 11, 'trig_hide', { value: 0 });
+        },
+        warp: (c, x) => { c.put(x + 2, 11, 'trig_warp', { value: 0.75 }); c.put(x + 9, 11, 'trig_warp', { value: 1 }); },
+        camera: (c, x, len) => {
+            c.put(x + 14, 11, 'trig_static', { value: 1, dy: 1, dur: 0.9 });
+            c.put(x + Math.round(len * 0.6), 11, 'trig_static', { value: 0, dur: 0.9 });
+        },
+        spawn: (c, x, len, pal) => {
+            if (c.deco >= 99) return;
+            const group = ++c.deco;
+            for (let at = x + 20, k = 0; at < x + len - 4; at += 6, k++) c.put(at, 7 + (k % 3), 'deco_hex', { w: 1, depth: 0, group, color: pal[0] });
+            c.put(x + 8, 11, 'trig_spawn', { target: group, dur: Math.min(10, Math.round((len - 20) / 12 * 10) / 10) });
+        },
+        wave: (c, x, len, pal) => {
+            if (c.deco >= 98) return;
+            const lead = ++c.deco, tail = ++c.deco;
+            for (let at = x + 26; at < x + len - 4; at += 18) {
+                c.put(at, 8, 'deco_ring', { w: 1, depth: 0, group: lead, color: pal[0] });
+                c.put(at + 6, 4, 'deco_crystal', { h: 3, depth: 1, group: tail, color: c.alt });
+            }
+            c.put(x + 10, 11, 'trig_osc', { target: lead, dy: 2, dur: 1.2, value: 8 });
+            c.put(x + 12, 11, 'trig_follow', { target: tail, value: lead });
+            c.put(x + 20, 11, 'trig_move', { target: lead, dx: -4, dur: 3, ease: 'linear' });
+        }
+    };
+    const ACT_NAMES = Object.keys(ACTS);
+
+    function show(c, section, x, len, pal, sec) {
+        const index = c.spec.seed % ACT_NAMES.length;
+        // Два разных эффекта на секцию; в тихих секциях — один
+        const count = section.flags.includes('!') || section.flags.includes('*') ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+            let name = ACT_NAMES[(index + section.index * 5 + k * 7) % ACT_NAMES.length];
+            // Темнота и размытие не соседствуют с самыми узкими коридорами демонов
+            if (c.k > 0.7 && c.demon && (name === 'dark' || name === 'blur')) name = 'lasers';
+            if (len > 40) ACTS[name](c, x, len, pal, sec);
+        }
+    }
+
+    // «режим.стиль[флаги]: слова» — секции через « / »
+    function parse(script) {
+        return script.split('/').map((part, index) => {
+            const [head, body = ''] = part.split(':');
+            const m = head.trim().match(/^([csuwbp])\.([a-z]+)([\^!*]*)$/);
+            if (!m) throw new Error(`Плохая секция «${part}»`);
+            const known = STYLES[m[1] === 'c' ? 'cube' : m[1] === 'b' || m[1] === 'p' ? 'flip' : 'flight'];
+            // Буквенные флаги пишутся слитно со стилем: canyonni — это canyon, мини, вверх ногами
+            let style = m[2], letters = '';
+            while (!known.includes(style) && /[nimhv]$/.test(style)) {
+                letters += style.slice(-1);
+                style = style.slice(0, -1);
+            }
+            if (!known.includes(style)) throw new Error(`Неизвестный стиль «${part}»`);
+            return { index, mode: MODES[m[1]], style, flags: letters + m[3], tokens: body.trim().split(/\s+/).filter(Boolean) };
+        });
+    }
+
+    // spec: { seed, theme, D, pal, motifs, appear, fx, script }
+    function build(spec) {
+        const c = makeContext(spec);
+        const sections = parse(spec.script);
+        c.alt = PALETTES[spec.pal[spec.pal.length - 1]][0];
+        c.section = 0;
+        let speed = 1, mode = 'cube', gscale = 1;
+        for (const section of sections) {
+            c.section = section.index;
+            c.mode = section.mode;
+            c.block = c.style.blocks[(section.index + spec.seed) % c.style.blocks.length];
+            const x0 = Math.round(c.x);
+            const next = SPEEDS[speedIndex(c, section.flags, c.rng)];
+            const mini = section.flags.includes('n');
+            const inverted = section.flags.includes('i');
+            const g = section.flags.includes('m') ? 'grav_low' : section.flags.includes('h') ? 'grav_high' : 'grav_std';
+            if (section.mode !== mode) c.put(x0, 2, `portal_${section.mode}`);
+            if (next !== speed) c.put(x0 + 1, 3, SPEED_TYPE[SPEEDS.indexOf(next)]);
+            if (GRAVITY_GATES[g] !== gscale) c.put(x0 + 1, 4, g);
+            if (mini) c.put(x0 + 2, 3, 'size_mini');
+            if (inverted) { c.put(x0 + 2, 5, 'grav_flip'); c.put(x0 + 2, 11, 'trig_flip', { value: 1 }); }
+            if (speed !== next) c.put(x0 + 1, 11, 'trig_speed', { value: next });
+            speed = next;
+            mode = section.mode;
+            gscale = GRAVITY_GATES[g];
+            const flying = mode === 'ship' || mode === 'wave' || mode === 'ufo';
+            const run = newRun(c, x0 + 3, {
+                mode, speedMult: speed, mini, gscale, grav: inverted ? -1 : 1,
+                y: flying ? 3.5 : inverted ? 8 : 0, onGround: !flying
+            });
+            if (mode === 'cube') cubeSection(c, run, section.tokens, section.style);
+            else if (flying) flightSection(c, run, section.tokens, section.style);
+            else flipSection(c, run, section.tokens, section.style);
+            c.x = Math.ceil(run.ent.x) + 1;
+            if (inverted) { c.put(c.x, 5, 'grav_normal'); c.put(c.x, 11, 'trig_flip', { value: 0 }); c.x += 3; }
+            if (mini || run.ent.mini) c.put(c.x, 3, 'size_normal');
+            direct(c, section, x0, c.x);
+            decorate(c, x0, c.x, PALETTES[spec.pal[section.index % spec.pal.length]]);
+            // Разбег перед следующей секцией: после полёта нужно успеть спуститься и осмотреться
+            c.x += Math.ceil(10.8 * speed * (flying ? 0.5 : 0.12)) + 2;
+        }
         const last = c.x;
+        // Три монеты на эталонном пути: по одной из начала, середины и конца
         const chosen = [];
-        for (let k = 0; k < 3; k++) {
-            const target = 14 + (last - 14) * (k + 0.2 + c.rng() * 0.6) / 3;
-            const spot = c.spots.filter(s => chosen.every(p => Math.abs(p.x - s.x) > 20))
-                .sort((a, b) => Math.abs(a.x - target) - Math.abs(b.x - target))[0];
-            chosen.push(spot);
+        for (const part of [0.2, 0.52, 0.84]) {
+            const target = last * part;
+            const found = c.spots.filter(s => !c.cells.has(s.x + ',' + s.y) && chosen.every(p => Math.abs(p.x - s.x) > 30))
+                .sort((p, q) => Math.abs(p.x - target) - Math.abs(q.x - target) || q.y - p.y);
+            const near = found.filter(s => Math.abs(s.x - target) < 40).sort((p, q) => Math.abs(q.y - 0.5) - Math.abs(p.y - 0.5) || Math.abs(p.x - target) - Math.abs(q.x - target));
+            const pick = near[c.int(0, Math.min(2, near.length - 1))] || found[0];
+            if (pick) { chosen.push(pick); c.cells.add(pick.x + ',' + pick.y); }
+            else c.errors.push('нет места для монеты');
         }
-        const objects = c.objs.filter(o => !chosen.some(p => p.x === o.x && p.y === o.y));
+        const objects = c.objs;
         for (const p of chosen) objects.push({ x: p.x, y: p.y, type: 'coin' });
-        // Финал: скоростной портал назад, фейерверк и арка
-        objects.push({ x: last + 2, y: 2, type: 'portal_cube' }, { x: last + 3, y: 2, type: 'speed_normal' }, { x: last + 4, y: 2, type: 'size_normal' });
-        objects.push({ x: last + 5, y: 5, type: 'trig_pulse' });
-        for (let x = last + 8; x < spec.length - 8; x += 5) objects.push({ x, y: 3 + (x % 4), type: c.pick(c.style.decor) });
-        objects.push({ x: spec.length - 6, y: 3, type: 'neon_orb_glow', color: '#facc15' });
-        return objects;
+        const length = Math.max(LevelFormat.MIN_LENGTH || 80, last + 30);
+        objects.push({ x: last, y: 2, type: 'portal_cube' }, { x: last + 1, y: 3, type: 'speed_normal' }, { x: last + 1, y: 4, type: 'grav_std' }, { x: last + 2, y: 3, type: 'size_normal' });
+        objects.push({ x: last + 3, y: 9, type: 'trig_flash', color: '#facc15', value: 0.6, dur: 0.6 }, { x: last + 3, y: 11, type: 'trig_color', color: '#facc15', dur: 0.6 },
+            { x: last + 4, y: 10, type: 'trig_particles', value: 4, dur: 3 }, { x: last + 4, y: 11, type: 'trig_zoom', value: 1.08, dur: 1 });
+        for (let i = 0; i < 3; i++) objects.push({ x: last + 8 + i * 6, y: 0, type: 'deco_arch', w: 5, h: 5 + i * 2, depth: 0, color: '#facc15' });
+        objects.push({ x: length - 4, y: 3, type: 'neon_orb_glow', color: '#facc15' });
+        const placed = objects.filter(o => o.x >= 0 && o.x <= length && o.y >= 0 && o.y <= 11);
+        // Триггер, чьей группе не досталось ни одного объекта, ничего не делает: убираем
+        const groups = new Set(placed.map(o => o.group).filter(Boolean));
+        return { length, objects: placed.filter(o => !o.target || groups.has(o.target)), layout: sections.map(s => `${s.mode}.${s.style}`), errors: c.errors };
     }
 
-    // Порядок режимов и темп официального уровня: разгон, дроп, передышка
-    function planSections(seed) {
-        const rng = seededRng(seed * 7 + 3);
-        for (let i = 0; i < 5; i++) rng();
-        const others = MODES.slice(1);
-        for (let i = others.length - 1; i > 0; i--) {
-            const j = Math.floor(rng() * (i + 1));
-            [others[i], others[j]] = [others[j], others[i]];
-        }
-        const signature = others[0];
-        const opening = rng() < 0.75 ? 'cube' : others[4];
-        const shapes = [
-            ['intro', 'build', 'drop', 'rest', 'build', 'drop', 'rest', 'drop'],
-            ['intro', 'build', 'rest', 'build', 'drop', 'build', 'drop', 'rest'],
-            ['build', 'drop', 'rest', 'intro', 'build', 'drop', 'build', 'drop'],
-            ['intro', 'drop', 'rest', 'build', 'build', 'drop', 'rest', 'drop']
-        ];
-        const roles = shapes[Math.floor(rng() * shapes.length)];
-        const order = [opening, signature, others[1], 'cube', others[2], signature, others[3], 'cube'];
-        for (let i = 1; i < order.length; i++) if (order[i] === order[i - 1]) order[i] = others[4];
-        return roles.concat(roles).map((role, i) => ({ mode: order[(i + (i >= 8 ? 2 : 0)) % 8], role }));
+    // Уровень, чья геометрия строится при первом обращении: физика к этому моменту уже загружена
+    function lazy(meta, spec) {
+        let built = null;
+        const get = () => built || (built = build(spec));
+        return {
+            ...meta,
+            script: spec.script,
+            get length() { return get().length; },
+            get objects() { return get().objects; },
+            get layout() { return get().layout; },
+            get buildErrors() { return get().errors; }
+        };
     }
 
-    return { build, planSections, THEMES: Object.keys(THEME_STYLE), LIBRARY };
+    return { build, lazy, parse, tuning, PALETTES, MOTIFS: Object.keys(MOTIFS), THEMES: Object.keys(THEME_STYLE) };
 })();
 
 // Сложность 0..1 определяет окна нажатий, скорости и ширину коридоров
 function difficultyValue(diff, demonRank) {
     if (demonRank) return 0.66 + 0.34 * Math.max(0, DEMON_RANKS.indexOf(demonRank)) / (DEMON_RANKS.length - 1);
-    return { Easy: 0.02, Normal: 0.1, Hard: 0.27, Harder: 0.4, Insane: 0.53 }[diff] ?? 0.2;
+    return { Easy: 0.02, Normal: 0.11, Hard: 0.27, Harder: 0.4, Insane: 0.55 }[diff] ?? 0.2;
+}
+
+// Строка сценария: 'Название|тема|палитры|мотивы|появление|эффекты|секции'
+function parseScript(line) {
+    const [name, theme, pal, motifs, appear, fx, script] = line.split('|');
+    return { name, theme, pal, motifs: motifs.split(','), appear, fx, script };
 }
 
 function generateOfficialLevels() {
-    const list = [];
-    const themes = LevelBuilder.THEMES;
-    const make = (meta, seed, length) => {
-        const D = difficultyValue(meta.diff, meta.demonRank);
-        return { ...meta, length, objects: LevelBuilder.build({ seed, theme: meta.theme, length, D, sections: LevelBuilder.planSections(seed) }) };
+    const make = (meta, line, seed) => {
+        const spec = { ...parseScript(line), seed, D: difficultyValue(meta.diff, meta.demonRank) };
+        return LevelBuilder.lazy({ ...meta, name: spec.name, theme: spec.theme }, spec);
     };
-    const xmasNames = [
-        { name: 'Winter Dash', diff: 'Easy', stars: 2, tier: 'easy', len: 680, theme: 'winter' },
-        { name: 'Snowstorm Pulse', diff: 'Normal', stars: 3, tier: 'easy', len: 720, theme: 'storm' },
-        { name: 'Candy Cane Clubstep', diff: 'Hard', stars: 5, tier: 'hard', len: 760, theme: 'candy' },
-        { name: 'Frostbite Wave', diff: 'Insane', stars: 8, tier: 'hard', len: 820, theme: 'winter' },
-        { name: "Santa's Extreme Gift", diff: 'Extreme Demon', stars: 10, tier: 'demon', demonRank: 'Extreme Demon', len: 880, theme: 'candy' }
-    ];
-    xmasNames.forEach((xl, idx) => {
-        const { len, ...meta } = xl;
-        list.push(make({ id: `xmas_${idx + 1}`, num: idx + 1, demonRank: null, isXmas: true, ...meta }, 100 + idx * 37, len));
+    const list = [];
+    const xmas = [['Easy', 2, 'easy'], ['Normal', 3, 'easy'], ['Hard', 5, 'hard'], ['Insane', 8, 'hard'], ['Extreme Demon', 10, 'demon']];
+    xmas.forEach(([diff, stars, tier], i) => {
+        const demonRank = tier === 'demon' ? diff : null;
+        list.push(make({ id: `xmas_${i + 1}`, num: i + 1, diff, demonRank, stars, tier, isXmas: true }, XMAS_SCRIPTS[i], 100 + i * 37));
     });
-
-    const baseNames = ['Stereo Madness', 'Back On Track', 'Polargeist', 'Dry Out', 'Base After Base', 'Can’t Let Go', 'Jumper', 'Time Machine', 'Cycles', 'xStep', 'Clutterfunk', 'Theory of Everything', 'Electroman Adventures', 'Clubstep', 'Electrodynamix', 'Hexagon Force', 'Blast Processing', 'TOE 2', 'Geometrical Dominator', 'Deadlocked', 'Fingerdash', 'Dash'];
     for (let i = 0; i < 150; i++) {
         const num = i + 6;
-        const title = i < baseNames.length ? baseNames[i] : `Neona Pulse #${i + 1}`;
-        let diff = 'Normal', stars = 3, tier = 'easy', demonRank = null;
-        if (i % 5 === 1) { diff = 'Hard'; stars = 5; tier = 'hard'; }
-        else if (i % 5 === 2) { diff = 'Harder'; stars = 7; tier = 'hard'; }
-        else if (i % 5 === 3) { diff = 'Insane'; stars = 9; tier = 'hard'; }
-        else if (i % 5 === 4) {
-            demonRank = DEMON_RANKS[Math.floor(i / 5) % DEMON_RANKS.length];
-            diff = demonRank;
-            stars = 10;
-            tier = 'demon';
-        }
-        const theme = themes[(i * 3 + Math.floor(i / 10)) % themes.length];
-        const len = 700 + (i % 6) * 40;
-        list.push(make({ id: `off_${num}`, num, name: title, diff, demonRank, stars, tier, isXmas: false, theme }, 500 + i * 53, len));
+        const [diff, stars, tier] = [['Normal', 3, 'easy'], ['Hard', 5, 'hard'], ['Harder', 7, 'hard'], ['Insane', 9, 'hard'], ['Demon', 10, 'demon']][i % 5];
+        const demonRank = tier === 'demon' ? DEMON_RANKS[Math.floor(i / 5) % DEMON_RANKS.length] : null;
+        list.push(make({ id: `off_${num}`, num, diff: demonRank || diff, demonRank, stars, tier, isXmas: false }, OFFICIAL_SCRIPTS[i], 500 + i * 53));
     }
     return list;
 }
+
+// =========================================================
+// СЦЕНАРИИ. Название|тема|палитры|мотивы декора|появление|эффекты|секции
+// Секция «режим.стиль[флаги]: слова». Режимы: c куб, s корабль, u НЛО, w волна, b шар, p паук.
+// Флаги: ^ быстрее, v медленнее, n мини, i гравитация вверх, m лунная, h тяжёлая, ! дроп, * фирменный эпизод.
+// Слова куба: j прыжок, w над пилой, W через башню, o/k/r орбы (цепочкой), y/Y/i батуты, B чёрный орб,
+// z/q/g/s перевороты, U/D/L площадки, h/H рывки, T телепорт; цифры — пауза. Полёт: высоты 1–7.
+// Шар и паук: длительности фаз; v/w/x полка вместо потолка, p гравибатут, q орб.
+// Эффекты: ! вспышка, @ тряска, + - = зум, ~ наклон, % частицы, & бит.
+// =========================================================
+const XMAS_SCRIPTS = [
+    'Winter Dash|winter|ahn|crystals,cables|rf|B|c.spk: j j2 U j D3 j o j / s.ribbon*: 44556 4333 / c.hang: j U U j D j2 y / b.spk: 3 2 4 2 3 / c.spk!: j j o j2 i j / u.gates: 3455 432 / c.alt: j U j D j j',
+    'Snowstorm Pulse|storm|nph|girders,rays|sd|PT|c.mine: j2 j o j U j D / u.mines: 456 3245 / c.roof!: j j1 j y j k / s.teeth: 2365 4254 / c.alt*: % L j U j D oo j / b.pop: 2 4 2 3 2 / c.hang: j w j i j',
+    'Candy Cane Clubstep|candy|tmbz|chains,hexes|pr|BA|c.alt: j w j o k j / s.bars: 3652 4 361 / b.cage!: 2 2 w3 2 v4 2 1 / c.tow: W j W U j D3 yo j / w.steps*: 5 2 6 1 5 3 6 2 5 / u.needle: 265 3 62 4 / c.press: j j1 o j w ok j',
+    'Frostbite Wave|winter|hnwl|crystals,rays|fs|TPA|w.crystal: 6 2 6 3 5 1 4 2 / c.spk!: j o j U oo D j w / w.spikes: 5 3 6 2 5 1 6 4 2 6 / s.doors*: 4 2 6 3 5 2 / p.saw: 2 1 3 1 2 1 / c.orbit: y j k j q 3 j q j / w.canyon^: 1 6 2 5 3 7 2 6 / c.alt: j h j j',
+    "Santa's Extreme Gift|candy|fbzxd|chains,eq|prd|TPBC|c.press!: @ j j w ooo j U j Y D j / w.rings^: 6 2 5 1 6 2 7 3 5 / s.doors!: 2 6 3 5 1 4 6 / b.stal: 1 2 w1 3 1 p2 1 1 / c.orbit*: % j g 2 j j g 3 k j Bo j / u.pendulum: 362 5 1 4 6 / w.tunneln^!: 5 3 6 2 5 3 4 6 / p.big: 1 1 2 1 1 1 1 / s.giants!: 4 1 6 2 7 3 / c.tow^!: W j h j ok W j j"
+];
+
+// 150 основных уровней по порядку: Normal, Hard, Harder, Insane, Demon
+const OFFICIAL_SCRIPTS = [
+    // 1–5
+    'Stereo Madness|city|abh|pillars,eq|rr|B|c.spk: 4 j j4 j3 U j D j2 / c.spk*: & j j U j U j D4 j / s.canyon: 3 4 5 5 4 3 2 3 / c.spk: j j3 L j j D j / s.gates: 4 5 3 4 / c.spk!: j j j2 i j j3 / c.alt: j U j D4 j j',
+    'Back On Track|sunset|eqm|cables,blocks|sf|P|c.spk: j2 L j D j y j / c.alt: j j2 w j3 j / b.spk: 4 3 5 3 4 / c.spk*: i j i2 U j j D yo / u.gates!: 4 5 4 3 4 5 / c.hang: j j4 j U j D j',
+    'Polargeist|winter|ghn|crystals,hexes|df|BC|c.spk: j o j3 U j D o j / s.ribbon: 4 6 6 3 2 4 / c.spk*!: ok j2 oo j3 U o D j / w.canyon: 6 2 5 2 6 3 5 / b.spk: 3 4 w3 3 2 / c.saw: w j w3 o j',
+    'Dry Out|cave|dqe|chains,pillars|dp|TA|c.hang: j j U j D yk j / b.stal!: 3 2 3 2 v4 3 2 / c.tow: W j2 W U W D j / u.spikes*: 2 4 6 5 3 1 3 / c.spk: B j2 o j / s.needle: 5 3 4 2 5 6 / c.alt^!: j w j y j',
+    'Base After Base|matrix|cvk|windows,girders|ps|PTA|c.alt!: @ j j w o j U j D ok j / s.doors: 3 5 2 6 3 4 / b.saw: 2 1 3 1 2 2 / c.press*: & j j2 j Y j z 2 j j / w.steps: 6 2 6 1 5 2 6 / p.spk: 2 1 2 2 1 / c.spk^!: j h j oo j / u.mines: 4 6 3 5 2 4',
+    // 6–10
+    "Can't Let Go|storm|wpn|rays,cables|fd|B|c.spk: j2 j y3 j j2 U j D / u.pistons*: 4 4 5 3 4 4 / c.spk: ( j j3 o j ) j / b.spk: 5 3 3 5 3 / c.hang!: j j2 k j j / s.canyon: 2 3 5 6 4 2",
+    'Jumper|candy|tbj|hexes,chains|pp|PZ|c.spk: y j3 i j y j / c.spk*!: & Y 2 yo j i i j / s.ribbon: 5 3 3 5 6 4 3 / c.tow: W j y W j2 / b.pop: 3 3 4 2 3 / c.alt!: yk j i w j Y j / u.gates: 3 5 4 6 3',
+    'Time Machine|space|gpa|rings,windows|ts|CT|c.spk: j U j U j U j D j / w.crystal: 5 2 5 3 6 2 / c.orbit*: & ( j o j oo j U j D ) j / s.rings: 4 3 5 4 2 4 / c.spk^!: j j > j j < j / p.spk: 3 2 2 3 2 / c.alt: o j k j',
+    'Cycles|ocean|irh|rings,rays|sp|BP|b.spk: 3 3 3 3 3 3 / c.spk: j o j2 L j D / b.orbit*: 2 q2 3 q2 4 2 / c.saw!: w w3 j w y / u.drops: 4 5 3 4 6 3 / b.rails^: 2 2 v3 2 w3 2 / c.spk: j j U o D j',
+    'xStep|lava|efo|girders,blocks|dd|TPA|c.tow!: @ W j W w U W D ro j / s.press: 4 6 2 5 3 6 / c.spk: H j2 h j3 j / w.saws: 6 2 5 1 6 3 7 / b.press!: 2 1 2 1 w2 2 1 / c.hang*: % j k k j B j U j j D / p.pop: 1 2 2 1 2 / s.doors^!: 5 2 6 1 4 3 / c.alt: j j ok j',
+    // 11–15
+    'Clutterfunk|city|jxg|blocks,eq|pr|BT|c.gate: j j2 o j j / s.bars*: 4 4 2 6 4 4 / c.roof: j3 U j D j j / u.gates!: 6 4 2 4 6 4 / c.mine: j2 w j y / b.cage: 4 3 4 3 4 / c.spk!: oo j j L j D j',
+    'Theory of Everything|space|sgz|rings,hexes|ft|PC|c.spk: o j k j2 o j / u.ribbon: 3 5 6 4 2 3 5 / c.spk*: & q 3 j j q 3 j / s.spikes: 4 5 3 4 5 3 / p.spk!: 3 3 2 2 3 / c.alt: g 2 j j g2 j / w.canyon: 5 2 6 2 4 6 / c.spk: oo j j',
+    'Electroman Adventures|storm|dhw|cables,pillars|ds|TB|c.press: j j y j3 w / b.mid: 3 2 4 2 3 2 / c.spk!: h j h2 j o j / s.pistons: 3 4 5 3 4 5 / c.spk*: ! j z 2 j j2 U j D / w.teeth: 6 3 7 2 6 1 5 / u.needle^!: 4 2 5 3 6 2 / c.tow: W o W j',
+    'Clubstep|matrix|cfv|eq,girders|pd|BPTZ|c.spk!: & j j oo j U j U j D ok j / w.tunnel: 5 3 6 2 5 3 6 4 / b.saw*: 1 2 v2 1 w2 1 2 1 / s.doors!: 6 2 5 3 7 1 4 / c.press: j ro j B j w j / p.big: 2 1 2 1 1 2 / u.pendulum^: 3 6 2 5 4 6 / c.alt^!: j h j kk j j / w.canyon: 6 2 7 1 6 2 5',
+    'Electrodynamix|city|zax|eq,rays|sr|PZ|c.spk^!: j j j2 o j h j / s.canyon^: 2 3 6 5 2 4 6 3 / c.alt: y k j < j U j D / b.spk^: 3 2 3 2 3 / c.saw*!: % > w w j < oo j / u.gates: 4 6 4 2 4 / c.spk^: j h j j j2',
+    // 16–20
+    'Hexagon Force|space|ygs|hexes,rings|tt|CB|c.spk: j k j U j D j2 / b.spk*: 2 2 2 w2 2 2 v2 / s.rings!: 4 4 6 2 4 4 / c.orbit: q 3 j q2 j j / p.spk: 3 2 3 2 3 1 / w.ribbon: 6 2 6 2 6 / c.hang!: g 2 j j g j oo',
+    'Blast Processing|lava|edf|rays,blocks|rd|TPA|w.canyon^: 6 3 6 2 5 2 6 1 4 / w.spikes!: 5 3 6 4 7 2 5 3 / c.spk: j j U h D j / w.rings*: 6 2 5 3 6 2 / s.drops: 3 5 4 6 2 / c.tow!: W r j W j / w.gates^!: 6 1 5 2 7 3 6 2 / c.alt: j y j',
+    'TOE 2|space|gjw|windows,hexes|fp|PTC|c.roof!: @ o j k o j U ok D j / s.doors: 5 3 6 2 4 6 3 / p.stal: 2 1 2 2 1 1 2 / c.spk*: ( j y j o j j ) j / u.pistons!: 4 5 3 6 2 5 / w.saws: 6 2 5 1 6 2 7 3 / b.orbit^!: 2 1 q2 1 2 1 / c.press: j B j w H j',
+    'Geometrical Dominator|candy|xtd|chains,eq|pr|BCZ|c.tow: j W j U U j D W j / b.rails: 3 w4 3 x4 3 2 / c.spk*!: & T j j2 j D3 y j / s.crystal: 3 4 6 5 3 2 / u.mines: 5 3 6 4 2 / c.alt!: ok j i w j / w.steps: 5 2 6 3 5 / c.spk: j U j D j',
+    'Deadlocked|storm|ofl|girders,chains|ds|TPAB|c.press!: @ j j w j ro U j D j / s.pistons: 2 5 3 6 4 2 / c.mine*: % j k j B j y3 W j / b.press: 2 2 1 2 w2 1 2 / w.teeth^!: 6 2 5 3 6 1 5 2 / c.spk: q j j q j h j / u.drops!: 3 6 4 2 5 3 / p.cage: 2 1 1 2 1 / s.giants^!: 4 6 2 5 1 6',
+    // 21–25
+    'Fingerdash|candy|bzt|cables,rings|sf|BP|c.spk: h j h2 j j / u.gates: 3 4 5 6 5 4 / c.alt*!: & H j2 h oo j H j / p.spk: 3 3 3 3 / c.tow: W h W j / s.ribbon: 6 4 2 4 6 5 / c.spk: j y h j',
+    'Dash|sunset|mez|rays,cables|rs|CP|c.spk^: j h j j3 w j / s.steps^: 2 4 6 4 2 4 / c.spk!: > j h j < j U j D / b.mid: 3 3 v3 3 3 / c.orbit*: % H 2 H j h j / w.canyon: 5 2 6 3 5 2 6 / c.alt^!: j j ok h j',
+    'Neon Harbour|ocean|hir|pillars,cables|ft|BA|c.spk: j U j2 U j U j D4 j / b.stal: 4 2 4 2 4 2 / c.spk*: L j U j U h D j / s.pendulum: 4 4 3 5 4 4 / c.hang!: o U o U j D k j / u.ribbon: 2 4 6 4 2 4 5 / c.alt: j2 L j D j j',
+    'Crimson Foundry|lava|ofe|girders,chains|dr|PTB|c.press!: @ j W j y W j j / w.crystal: 6 3 5 1 6 2 5 3 / c.tow: W W2 U W D B j / s.press!: 3 6 2 6 3 5 / b.big: 3 2 3 2 3 2 / c.spk*: % Y 3 r j U ro D j / p.pop: 2 2 1 2 2 / w.gates^!: 5 1 6 2 5 3 6 / c.alt: j j w j',
+    'Night Parade|candy|jtp|hexes,windows|pt|BPTC|c.alt!: & i i j yk j j o j / p.spk: 1 2 1 2 1 2 1 / s.doors*!: 4 1 6 3 5 2 7 / c.orbit: g 2 j g j B j / w.saws: 6 2 6 1 5 2 7 / b.saw^!: 1 2 1 v2 1 w2 1 / u.needle: 3 5 2 6 4 / c.press^!: j h oo j w ro j / w.tunnel: 5 3 6 2 5 3',
+    // 26–30
+    'Quartz Gallery|cave|igs|crystals,windows|ff|CA|c.spk: j2 U j j D j2 L j D / s.crystal*: 4 5 5 4 3 3 4 5 / c.hang: j j o j3 U j D / u.gates!: 5 4 3 4 5 / c.spk: i j i j y / b.cage: 4 3 3 4 3 / c.tow!: j W j2 U j D j',
+    'Paper Lanterns|sunset|qem|cables,chains|df|PB|c.spk: i j2 i j i i j / u.drops*: 4 4 5 3 4 / c.alt!: y o j3 k j U j D / s.gates: 3 4 5 4 3 / c.hang: j j L j U j D / w.ribbon: 5 3 5 3 6 / c.spk!: ok j j y j',
+    'Polar Relay|winter|nal|girders,crystals|sr|TZ|c.roof: j U j D o j2 j / b.spk!: 3 3 2 2 w3 3 / c.pop: j j o j3 w / s.needle*: 4 3 5 4 3 5 / c.spk!: > j j h < j / u.mines: 3 5 4 2 4 / p.spk: 3 2 3 2 / c.alt: j U o D j',
+    'Magma Choir|lava|fed|pillars,rays|dd|PTA|c.tow!: @ W j ok W U j D j / w.canyon: 6 2 5 2 7 3 6 2 / c.press: j j y j B j / s.rings!: 3 5 4 6 2 4 / b.stal*: % 2 3 v2 2 w2 3 2 / c.mine: o w j k j / w.spikes^!: 5 2 6 3 5 2 6 4 / u.pistons: 4 6 3 5 2',
+    'Overclock|matrix|kcy|eq,windows|pp|BPT|c.spk^!: & j j j o j h j oo j / b.saw^: 1 1 2 1 1 2 1 / s.doors!: 2 6 4 1 5 3 6 / c.press*: > j w j ro j < U j D / w.teeth: 6 2 6 3 7 1 5 2 / p.big!: 1 2 1 1 2 1 1 / u.needle^: 2 6 3 5 1 6 / c.alt!: j B j h j W j',
+    // 31–35
+    'Meadow Circuit|city|kca|cables,blocks|rf|B|c.spk: 2 j j U j D j w j / u.gates: 4 3 3 4 5 5 / c.spk*: L j j U j D3 L j D / b.spk: 5 4 3 4 5 1 / c.alt!: j2 y j j o / s.steps: 3 4 5 4 3 4',
+    'Rust Belt|storm|eql|girders,pillars|dr|TA|c.press: j j2 j U j D j / s.pistons*: 3 3 4 5 5 4 / c.gate!: j o j j2 w / b.press: 4 3 4 3 / c.tow: W j3 W j / u.pistons: 5 4 3 4 5 6 / c.spk!: y j j U o D j',
+    'Coral Drift|ocean|iyh|rings,cables|ft|PC|s.ribbon: 3 2 3 5 6 5 3 / c.orbit: j o j2 U j D / u.pendulum*: 4 5 3 4 5 3 6 / c.spk!: y k j j / b.orbit: 3 3 4 3 3 / w.steps: 5 2 5 3 6 2 5 / c.alt: j w o j',
+    'Dune Sprint|sunset|zqe|rays,pillars|sp|TPZ|c.spk^!: @ j h j W j > j j < / b.pop: 2 2 3 2 2 2 / c.saw: w j w ok j w / s.canyon*!: % 1 3 6 7 4 2 5 6 / c.spk: Y j r j U j D / w.canyon: 6 3 7 2 5 1 6 / u.spikes^!: 5 3 6 2 4 / c.alt: j j h j',
+    'Cold Fusion|winter|hnyx|hexes,eq|tr|BTAC|w.spikes!: 6 2 5 2 6 3 7 1 5 / c.spk: s 2 j j s 3 j o j / b.cage: 2 1 2 w2 1 2 / s.doors*!: 3 6 1 5 2 6 4 / c.press: j ok j B j H j / u.needle: 5 2 6 3 5 1 / p.saw^!: 1 1 2 1 1 1 / w.rings: 5 2 6 3 5 2 / c.tow^!: W j W y j',
+    // 36–40
+    'Lamp Street|city|dap|windows,cables|rr|P|c.hang: j j j3 y j U j D / s.canyon: 4 5 4 3 4 5 6 / c.alt: j2 o j j / u.ribbon*: 5 5 4 3 3 4 5 / c.spk!: i i j j L j D / b.spk: 4 4 3 4',
+    'Vine Temple|cave|kvq|chains,arches|df|BA|c.spk: o j U o U j D j / b.stal: 4 3 3 4 3 2 / c.tow!: W U W D j W / s.teeth*: 4 4 3 5 4 / c.spk: B j2 j y / w.canyon: 5 2 6 2 5 / c.hang!: j k j U j D',
+    'Star Orchard|space|gts|rings,crystals|ft|CZ|c.spk: ( j j o j ) j / u.mines: 4 5 3 4 6 / c.orbit*!: ( y o j k j U j D ) / s.ribbon: 2 3 4 6 5 3 / b.spk^: 3 3 v3 3 3 3 / c.alt: ( oo j ) j j / p.spk!: 3 2 3 2 2 / c.spk: j L j D j',
+    'Acid Reflex|matrix|ckv|blocks,girders|ps|TPB|c.alt!: @ w j w ok j j U w D / p.pop: 2 1 2 1 2 / c.press: j j y o w / w.crystal*: 6 2 5 3 6 1 5 2 4 / s.spikes!: 3 6 2 5 4 6 7 / b.mid: 2 2 1 2 2 1 / c.mine^: j h j ro j / u.gates^!: 2 5 3 6 4 2 1',
+    'Furnace Heart|lava|foez|pillars,eq|dr|BPTA|c.press!: @ j W oo j w U j D B j / s.giants: 4 2 6 3 5 1 / w.canyon!: 6 2 7 2 5 1 6 3 5 / b.big: 2 2 1 2 1 2 / c.spk*: % Y 2 r j g 2 j j g j / u.drops^: 3 6 4 2 5 6 / p.stal!: 1 2 1 1 2 1 / s.doors: 5 2 6 1 4 3 4 / c.tow^!: W j h W ok j',
+    // 41–45
+    'Sugar Glider|candy|tbm|chains,rings|pf|PC|s.ribbon: 4 5 6 5 4 3 2 3 / c.spk: j i j2 i / u.gates*: 3 3 4 5 6 6 5 / c.alt: y j j U j D / s.pendulum!: 4 4 5 3 4 7 / c.hang: i j j o j / b.spk: 4 3 4',
+    'Iron Orchard|storm|lnw|girders,arches|ds|TB|c.gate: j j U j D j o / b.rails*: 3 w3 3 w3 3 / c.spk!: Y 2 j y j2 U j D / s.bars: 3 5 4 2 4 5 / c.tow: j W o j / u.needle: 4 5 3 4 6 7 / w.steps!: 5 2 6 2 5 3',
+    'Tidal Lock|ocean|rwy|rings,pillars|st|CA|b.spk: 3 2 4 3 2 4 / c.spk: q 3 j j q j2 / w.ribbon*: 6 3 6 2 5 2 6 / c.orbit!: g 2 j g2 j o / s.rings: 4 3 5 4 2 5 / p.spk: 2 3 2 2 3 / c.alt!: z 3 j j j / u.mines: 4 6 3 5',
+    'Phantom Signal|matrix|vcl|windows,hexes|ff|TAP|c.roof!: & o j j k U j D oo j / s.doors: 3 5 2 6 4 2 / u.spikes: 5 3 6 4 2 5 / c.hang*: % H j j s 2 j s j h / w.saws!: 6 2 5 2 7 1 6 3 / b.cage: 2 2 w1 2 2 / c.press^!: j ok w j B j / w.tunnel: 5 3 6 4 2 6',
+    'Solar Flare|sunset|zdfb|rays,eq|rd|BPTZ|c.tow^!: @ W h j W oo j U r D j / w.spikes: 6 2 6 1 5 3 7 2 / s.canyon!: 1 5 2 7 3 6 1 4 / b.saw: 1 2 1 2 v2 1 1 / c.mine*: % y ok j g 2 j w j g j / p.big^!: 1 1 1 2 1 1 / u.pistons: 5 2 6 3 5 2 5 / w.rings!: 6 2 5 1 6 3 / c.alt: j H j h j',
+    // 46–50
+    'Quiet Station|space|pal|windows,pillars|fr|A|c.spk: 3 j U j j D j / s.gates: 4 4 5 4 3 4 / c.spk*: L j D o j L U j D / u.gates: 4 5 4 3 / c.spk!: j j y j / b.spk: 5 4 4 5 / c.alt: j o j',
+    'Bubble Reef|ocean|hiy|rings,crystals|sp|P|u.ribbon: 3 4 6 5 3 2 4 / c.spk: i j o j2 / s.pendulum*: 4 5 4 3 4 5 3 / c.hang!: y j U j D / b.pop: 4 3 3 4 3 2 2 / c.alt: i i j / u.drops: 5 4 3 5',
+    'Glass Bridge|winter|nlh|girders,rays|ts|CB|c.spk: U j j j D U j D / s.ribbon: 5 6 4 3 2 4 / c.spk*!: U o U o U j D ok j / w.crystal: 6 2 5 3 6 / b.rails: 3 w3 x3 3 / c.gate: j T j j D j / u.needle!: 4 6 3 5 2 5',
+    'Raven Keep|cave|slp|chains,arches|dd|TAP|c.hang!: @ j j B j U W D j / w.teeth: 6 2 6 3 5 1 6 / c.tow: W ro j W j / b.stal*: % 2 2 2 v2 2 w2 / s.press!: 3 6 3 5 2 6 / c.spk: s 2 j j s j / p.saw: 2 1 2 2 1 1 / w.gates^!: 5 2 6 1 5 3',
+    'Zero Gravity|space|gwsx|rings,hexes|tt|TCPB|c.spk!: ( & o j oo j U o D ) j / p.orbit: 1 2 1 q2 1 2 1 / s.rings!: 3 6 2 5 4 1 6 / c.orbit*: q 3 j g 2 j s 2 j q j / b.midm: 3 2 3 2 3 2 2 / w.canyoni: 6 2 5 3 7 2 6 / u.pendulum^!: 3 6 2 4 6 2 / c.press: j B j h j / s.doorsi!: 5 2 6 3 4 1',
+    // 51–55
+    'Morning Rail|city|aqk|girders,windows|rs|B|c.spk: j j2 U j j D2 j / b.spk: 4 4 4 4 4 / c.spk: > j j j3 < j / s.canyon*: 4 4 4 5 6 6 5 4 / c.alt!: j y j2 / u.gates: 3 4 5 5',
+    'Copper Mine|cave|qed|pillars,chains|dr|PA|c.tow: j W j2 W / c.spk*: U j U j U j U j D4 / u.steps: 3 4 5 4 3 4 2 / s.steps: 2 3 4 5 6 5 4 / c.hang!: j j o j / b.press: 4 3 4 3 4 2 / c.spk: L j D j j',
+    'Frozen Clocktower|winter|hpn|rings,crystals|fd|TC|c.spk: j o j U j U o D j / u.ribbon: 2 3 5 6 4 3 / c.press*: & j j2 B j j U j D / b.orbit: 3 w3 3 3 v3 / s.needle!: 4 3 5 4 2 4 1 / c.alt: k j oo j / w.canyon: 5 3 6 2 5',
+    'Viper Pit|matrix|kvc|chains,blocks|ps|TPB|c.pop!: @ j w j ok w j U j D / w.canyon: 6 2 5 1 6 3 7 2 / b.pop: 2 1 2 2 1 2 / c.mine*: % o j j y W q 2 j q j / s.mines!: 3 5 2 6 4 2 4 / p.spk: 2 1 1 2 1 1 / w.spikes^: 5 2 6 3 5 1 3 / c.tow!: W j h j',
+    'Thunder Basilica|storm|pwlz|arches,rays|dd|BPTAZ|c.press!: @ & j j W ro j U ok D j / s.doors: 2 5 1 6 3 7 2 / p.stal!: 1 2 1 1 1 2 / w.teeth: 6 2 7 1 6 2 5 3 / c.orbit*: % B j g 2 w j g j h j / u.needle^!: 6 2 5 1 6 3 1 / b.big: 2 1 1 2 1 1 2 / s.pistons!: 3 6 2 5 4 1 / c.tow^!: W j oo W j j',
+    // 56–60
+    'Kite Festival|candy|mdt|cables,hexes|pp|P|u.gates: 4 5 6 6 5 4 3 3 / c.spk: j i j U j D / u.ribbon*: 2 4 6 4 2 4 6 / c.alt!: y j j2 o / b.spk: 4 3 5 3 / c.spk: i j i j',
+    'Salt Flats|sunset|qmz|pillars,rays|ss|Z|c.spk: j j4 j L j j3 D j / s.canyon*: 4 3 2 2 3 4 5 5 / c.spk!: > j j j < / b.spk: 5 3 3 5 / c.saw: w j2 w j / u.gates: 3 5 4 4 / c.spk: j y j j',
+    'Lumen Garden|ocean|iyk|crystals,cables|tf|BCA|c.orbit: j o j L j D / w.ribbon: 5 3 6 3 5 2 / c.spk*: & g 3 j j g 2 o j / u.drops: 4 5 3 5 4 / b.cage!: 3 3 w3 3 3 / s.crystal: 3 4 6 5 3 2 1 / c.alt!: k j U j D',
+    'Static Cathedral|storm|lwg|arches,eq|df|TPAB|c.roof!: @ oo j U ok D j j / s.spikes: 3 5 2 6 4 3 / b.saw*: % 2 1 v2 2 1 w2 / c.press: j w y B j H j / w.saws!: 6 2 5 3 7 2 6 5 / u.pistons: 4 6 3 5 2 5 2 / p.cage^!: 1 2 1 2 1 / c.spk: s j j s2 j h j',
+    'Dragon Spine|lava|edoz|girders,crystals|rd|TPBC|w.canyon!: 7 2 6 1 5 2 7 3 6 / c.tow: W r W U j U ro D j / s.teeth!: 2 5 3 6 1 5 4 / b.stal: 1 2 2 1 w2 1 2 / c.press*: % j q 2 w j q j Y 2 j / w.tunneln: 5 3 6 4 5 2 / p.pop!: 1 1 2 1 1 2 / s.doors^: 6 1 5 2 7 3 / c.alt^!: j h j ok w j / u.giants: 4 2 6 3 5',
+    // 61–65
+    'Windmill Road|city|kad|cables,arches|rt|B|c.spk: j j U j D j3 / u.pendulum: 4 4 5 4 3 / c.spk: o j j2 L j D / s.ribbon*: 5 4 2 2 4 6 6 / b.spk!: 4 3 4 3 1 / c.alt: j j i j',
+    'Amber Vault|cave|dqz|windows,chains|dd|AC|c.gate: j2 j o j j / b.rails*: 3 w3 3 w3 3 w3 / c.spk!: U j y j D j / s.bars: 4 5 3 4 5 / c.tow: W j L j D / u.gates: 5 3 4 5 / c.hang: j j',
+    'Orbit School|space|ahg|rings,windows|ts|CT|c.spk: ( j j j o ) j / s.rings*: 4 4 5 3 4 4 2 / c.orbit!: q 3 j j q 3 o j / p.spk: 3 2 3 3 2 / u.mines: 4 6 4 2 4 1 / b.spkm: 3 3 3 3 3 / c.alt!: ( y k j ) j',
+    'Blizzard Engine|winter|nwlh|girders,rays|sr|TPB|c.press!: @ j j w j U oo D B j / s.pistons: 3 5 2 6 3 5 / c.mine: o w k j j / w.spikes*!: % 6 2 5 1 6 3 7 2 / b.press: 2 2 1 2 2 1 1 / u.drops^: 5 3 6 2 4 5 / c.spk!: g 2 j j g j h j / s.canyoni: 3 6 4 1 5 2',
+    'Carnival of Teeth|candy|xjbf|eq,chains|pr|BPTA|c.saw!: @ w w ok w U w D w j / w.rings: 6 2 5 3 6 2 5 / s.teeth!: 1 4 2 6 3 7 2 5 / c.spk: Y 2 r j B j ro j / p.saw*: % 1 2 1 1 2 1 1 / u.needle^!: 2 6 3 5 1 7 / b.orbit: 1 q2 1 2 q1 2 / w.saws^!: 6 1 5 2 6 3 7 / c.tow: W h j W s 2 j s j',
+    // 66–70
+    'Pine Lantern|winter|nqa|crystals,cables|rf|P|c.hang: j j U j D i j / s.gates: 4 4 3 3 4 5 / c.spk*: L U j U j D j L j D / b.spk: 4 5 4 3 1 / u.ribbon!: 3 5 6 4 3 / c.alt: j o j j',
+    'Tin Foundry|storm|lqe|girders,blocks|ds|BA|c.tow: j W j j U W D / u.pistons*: 4 4 3 5 4 7 / c.gate!: j y j j o / s.press: 4 5 4 3 4 / b.stal: 4 3 3 4 / c.spk: Y 2 j j / w.steps: 5 3 5 2 6',
+    'Mirage Loop|sunset|zmq|arches,rays|ft|CTA|c.spk: z 3 j j2 j / b.orbit: 3 3 3 3 3 3 3 / c.alt*!: & z 2 w j z2 j U j D / s.ribbon: 3 2 4 6 5 3 / u.spikes: 4 6 3 5 3 / p.spk!: 2 3 2 3 / c.spk: q 3 o j q j',
+    'Neural Storm|matrix|ycwk|windows,eq|pp|TPB|c.roof!: @ o j ok U j U j D oo j / s.mines: 3 6 2 5 4 2 / w.crystal!: 6 2 6 1 5 3 7 / b.rails: 2 w2 1 x2 2 1 / c.pop*: % w j h j g 2 j g j / u.needle: 3 5 2 6 4 1 / p.big^!: 2 1 1 2 1 1 1 / c.press: j B j w ro j',
+    'Obsidian Crown|cave|sfol|arches,crystals|dd|TPBAC|c.press!: @ & W j ro W U j D B j / w.teeth!: 6 2 7 2 5 1 6 3 7 / s.doors: 2 6 3 5 1 6 2 / b.big!: 1 2 1 w2 1 1 2 / c.spk*: % s 2 w s 2 j H j kk j / u.pistons^: 3 6 2 5 1 6 / w.tunnel: 5 3 6 2 5 4 6 / p.stal^!: 1 1 1 2 1 1 2 / s.giants!: 5 2 6 3 7 1 / c.tow^: W j h j j3',
+    // 71–75
+    'Sea Glass|ocean|hri|crystals,rings|ff|B|c.spk: j j3 o j U j D / s.crystal*: 4 5 6 5 4 3 4 / c.hang: i j j L j D / u.gates!: 4 3 5 4 6 / c.alt: j y j2 j / w.canyon: 5 3 5 3',
+    'Ferris Line|candy|btz|rings,cables|pt|PC|c.spk: y j yo j / c.orbit*!: Y 3 yk j y U j D / s.pendulum: 4 4 3 5 4 6 / b.mid: 4 3 4 3 2 / c.spk!: i i Y 2 j / u.ribbon: 5 6 4 2 3 / c.alt: y j',
+    'Siren Dock|ocean|ymrh|pillars,windows|sd|TAB|c.gate!: j j U j o D j w / w.ribbon: 6 2 5 3 6 2 5 4 / b.pop: 2 3 2 2 3 3 / s.drops*: 3 5 2 6 4 3 4 / c.spk: H j j h2 j / u.mines!: 4 6 2 5 3 / p.spk: 3 2 2 3 2 3 / c.tow^: W ok j W',
+    'Wildfire|lava|efd|rays,girders|dr|TPBZ|c.spk^!: @ j h j oo j > j j U j D < / s.canyon!: 2 5 6 3 1 4 7 5 / b.saw: 2 1 2 1 2 1 / c.tow*: % W j W ro W B j / w.canyon^!: 6 2 6 1 7 2 5 3 / u.drops: 5 2 6 3 4 / c.mine!: j y w k j h j / s.rings: 4 2 6 3 5 6',
+    'Null Pointer|matrix|lvco|blocks,windows|ps|TPAB|c.roof!: & s 2 j s j oo j U j D / p.cage!: 1 1 2 1 1 1 2 / w.spikes: 6 3 7 1 5 2 6 3 / s.doors*: % 5 1 6 2 7 3 4 / c.press^!: j ok B j w H j q 2 j q / b.rails: 1 w1 2 x1 2 v1 / u.needle!: 6 2 5 3 7 1 / w.tunnelni: 5 3 5 2 6 4 / c.alt^!: j h ro j W j / s.pistons: 3 6 2 5 4',
+    // 76–80
+    'Sunday Drive|sunset|qde|cables,pillars|rs|Z|c.spk: 3 j j2 j3 U j j D / s.canyon: 4 5 6 5 4 3 / c.spk: L j j D j o j / u.gates*: 4 4 5 6 5 4 4 / b.spk!: 4 4 3 3 4 / c.alt: j y j U j D',
+    'Mossy Steps|cave|kvq|crystals,arches|df|BA|c.spk*: U j U j U U j D U j U D / b.spk: 4 3 4 3 4 2 2 / c.hang: j o j j j2 / s.teeth: 4 4 5 3 4 2 / c.tow!: W j U W D / u.steps: 3 5 6 4 3 4 / c.spk: L j D',
+    'Prism Walk|space|tgy|hexes,rays|tp|CBP|c.spk: o k o j2 j / s.rings: 4 4 6 4 2 4 / c.spk*!: kkk j ok j2 oko j / w.ribbon: 5 2 6 3 5 2 4 / b.cage: 3 2 3 w3 2 / u.mines!: 3 5 6 4 2 / c.alt: o j U k D j',
+    'Gearbox|storm|eld|girders,rings|dd|TPA|c.press!: @ j j B j j U w D / b.press: 2 2 2 2 2 2 / s.pistons*: % 3 5 3 6 2 4 / c.gate: o j y j W / u.pistons!: 4 6 3 5 2 6 / w.steps: 6 2 5 3 6 1 / c.tow^: W j ro j W / p.stal!: 2 1 2 1 2 1 1',
+    'Phoenix Rite|lava|fzeo|arches,eq|rd|BPTCZ|c.tow!: @ Y 3 r j W h j U ok D j / w.rings: 6 2 5 1 7 2 6 / u.giants!: 3 6 4 2 5 1 6 / b.saw: 1 1 v2 1 w2 1 2 / c.orbit*: % g 2 j w oo g j B j / s.doors!: 1 5 2 7 3 6 2 / p.big^: 1 1 2 1 1 / w.canyon!: 7 1 6 2 5 1 6 3 / c.press^: j H kk j s 2 j s j / s.spikes!: 3 6 2 5 4 1 4',
+    // 81–85
+    'Paper Planes|city|nat|cables,hexes|ft|P|s.ribbon: 4 4 5 6 6 5 4 3 2 3 / c.spk: j j j3 / u.gates: 3 4 4 5 5 4 / c.spk*: o j L j U j D o / s.canyon!: 4 5 3 4 5 4 / c.alt: j y j j2',
+    'Beet Cellar|cave|mfq|chains,windows|dr|A|c.hang: j j2 j U j D / c.tow*: W j2 W W U j D W / b.stal: 4 4 3 3 4 2 / s.bars!: 4 5 3 5 4 7 / c.spk: y j j o j / u.spikes: 4 3 5 4 / c.spk: L j D j',
+    'Aurora Mile|winter|ycgh|rays,crystals|sf|BCT|c.spk: j U o D j j / s.ribbon*: 2 3 5 6 5 3 2 4 6 / c.hang!: i o j k j / w.crystal: 6 2 5 3 6 2 5 7 / u.pendulum: 4 5 3 5 4 5 / b.spk: 3 w3 3 3 / c.alt!: > j j h < j j / p.spk: 3 2 3 2 3 3',
+    'Hydraulic|storm|wlne|girders,pillars|ds|TPAZ|c.press!: @ j j2 j w U j D j / s.press: 3 5 2 6 4 3 1 / b.press*: % 2 1 2 2 1 2 / c.gate: oo j B j ro / u.pistons!: 5 3 6 2 4 6 / w.gates: 6 2 6 3 5 1 / c.press^!: W j h j y w / p.saw: 2 1 2 1 1',
+    'Eclipse|space|slfx|rings,rays|tt|TPABC|w.canyon!: 6 2 6 1 5 3 7 2 6 / c.spk: s 2 j s j ok j U j D / p.orbit!: 1 1 q2 1 1 1 / s.doors*: % 6 2 7 1 5 3 6 / b.cagem: 2 2 1 2 2 1 2 / c.orbit^!: ( y oo j g 2 w g j ) B j / u.needle: 2 6 3 7 1 5 / w.tunneln!: 5 3 6 4 6 2 5 / s.giantsi: 4 1 6 2 5 / c.alt^!: j h W ro j j',
+    // 86–90
+    'Corner Cafe|candy|qtm|windows,cables|rr|B|c.spk: j j w j3 j U j D / b.spk: 5 4 4 4 / c.spk*: i j j i j j i U j D / s.gates: 5 4 4 3 4 / u.ribbon!: 3 4 6 4 3 / c.alt: o j j',
+    'River Mouth|ocean|hia|cables,rings|sp|PZ|s.canyon*: 3 3 4 5 6 5 4 3 2 3 / c.spk: j o j L j D j / u.drops: 4 4 3 5 4 5 / c.hang!: y j j2 U j D / b.pop: 3 4 3 4 / w.canyon: 5 3 6 3 5 / c.spk: j j j',
+    'Velvet Machine|city|jgxs|eq,girders|pd|BTC|c.alt!: & j k j U ok D j / b.mid: 3 2 3 2 3 3 3 / c.gate*: > oo j j h < B j / s.pendulum: 4 6 3 5 2 4 2 / w.steps!: 5 2 6 3 5 1 2 / p.spk: 2 3 2 2 / u.gates^: 3 6 4 2 5 / c.spk!: T j j j D j',
+    'Bone Orchard|cave|lqos|chains,crystals|df|TPA|c.hang!: @ j W B j U j D w / s.saws: 3 5 2 6 4 2 5 / c.mine: ok j j q 2 j q j / w.teeth*!: % 6 2 5 2 7 1 6 / b.big: 3 2 2 2 3 / p.pop!: 2 1 2 1 2 1 1 1 / u.spikes^: 5 2 6 3 4 5 / c.tow^!: W ro W j h j',
+    'Quantum Leap|space|xygz|hexes,eq|tr|TPBAC|c.spk!: & q 2 j g 2 j s 2 j q j / p.spk!: 1 1 1 2 1 1 1 2 / s.doors: 3 6 1 5 2 7 4 / u.needlei!: 5 2 6 1 5 3 4 / c.orbit*: % ( Y 2 ro j ) h oo j / w.rings^: 6 2 5 3 7 2 6 3 / b.rails!: 1 w1 1 x2 1 v1 2 / w.canyonn: 5 3 6 2 5 3 6 4 2 / c.press^!: j w B H j W j / s.mines^: 2 5 3 6 1 4',
+    // 91–95
+    'Hay Wagon|sunset|dqk|pillars,cables|rs|P|c.spk: j j U j j D j w / b.spk: 5 5 4 4 / c.tow: j W j j / s.canyon: 4 3 4 5 4 3 / c.spk*!: L j U j D o L j D / u.gates: 4 5 4 5',
+    'Underpass|city|plw|pillars,girders|dd|AB|c.roof*: j j U j D j o j j / s.tunnel: 4 4 5 5 4 3 / c.gate: j2 w j j / b.rails: 3 w4 3 w4 / c.spk!: y j j U j D j1 / w.canyon: 5 3 5 4 / c.spk: j j j2',
+    'Kelp Cathedral|ocean|vir|arches,cables|ft|CBA|c.spk: o U o D j j / u.ribbon: 3 5 6 4 2 3 / c.hang*: & U j U o U j D k j / w.ribbon: 6 2 5 3 6 5 / s.crystal!: 4 5 6 4 3 2 / b.orbit: 3 3 3 w3 / c.alt!: Y 2 o j j',
+    'Siege Tower|storm|elof|arches,girders|dr|TPB|c.tow!: @ W U W U W U j D4 W j / s.teeth: 3 5 2 6 4 2 1 / b.stal: 2 2 2 v2 2 / c.press*: % j B j ro W j / w.gates!: 6 2 5 1 6 3 7 4 / u.giants: 4 2 6 3 5 4 / c.spk^!: h j oo U h D j / p.big: 2 1 2 2 1 1 1',
+    'Acid Rain|matrix|kyco|rays,chains|df|TPABZ|c.pop!: @ w ok w j U w D j B j / s.drops!: 3 6 2 5 1 6 4 / b.saw: 1 2 1 1 v2 1 2 / w.saws!: 6 2 7 1 5 2 6 3 5 / c.mine*: % g 2 j w g j s 2 j s ro j / u.pendulum^: 3 6 2 5 4 1 2 / p.cage!: 1 1 2 1 1 2 2 / s.doors: 6 2 5 1 7 3 / w.spikesn^!: 5 3 6 2 5 4 6 4 / c.tow^: W h W kk j j',
+    // 96–100
+    'Little Harbor|ocean|han|cables,windows|rf|B|c.spk: 3 j U j D j2 j / s.gates*: 4 4 4 5 3 4 4 / c.spk: o j j L j D / b.spk: 4 4 5 4 / u.ribbon: 4 5 5 3 3 / c.alt!: j y j2 j j2',
+    'Cider House|sunset|emq|chains,blocks|dr|PA|c.hang: j j o j U j D / b.pop: 4 3 4 4 / c.tow: W j W2 j / s.ribbon: 5 3 3 4 6 / c.spk*!: Y 2 i i j y j U j D / u.gates: 3 4 5 4',
+    'Magnet Yard|storm|wnla|girders,hexes|sd|TCB|b.spk: 2 p2 3 p2 2 p2 / c.spk*: & z 3 j z 3 j j / b.rails!: p3 w3 p2 3 / s.bars: 4 2 5 6 4 / c.gate: j z 2 w j j / u.mines!: 5 3 6 4 2 4 / p.spk: 3 2 3 2 3 3 3 3 / c.alt: q 2 j q j',
+    'Venom Lace|matrix|ckjv|cables,hexes|pt|TPAB|c.saw!: @ w j kk w j U ok D w / w.crystal: 6 2 5 1 6 3 7 2 1 / s.spikes!: 2 6 3 5 1 4 6 4 / c.hang: j H j s 2 j s j / b.orbit*: % 2 q2 1 2 q1 2 / u.needle!: 3 6 2 5 4 1 4 6 / p.saw^: 1 2 1 1 2 / c.press!: j B w ro j h j',
+    'Final Ascent|storm|pwzfl|arches,rays|dd|TPBACZ|c.tow!: @ & U W U W U ro W D4 j / s.doors!: 2 5 3 7 1 6 2 5 / w.canyon: 6 1 7 2 6 1 5 3 7 / b.stal^!: 1 2 w1 1 v2 1 1 / c.press*: % T w j j D g 2 w j g B j / u.giants!: 4 1 6 2 7 3 5 / p.big^: 1 1 1 2 1 1 2 2 / w.tunnelni!: 5 3 6 4 5 2 6 / c.orbit^: h j oo w H j / s.pistons^!: 6 2 5 1 6 3 6',
+    // 101–105
+    'Cotton Sky|candy|ntm|rings,hexes|pf|C|s.ribbon: 4 5 6 6 5 4 / c.spk: i j j i j / u.ribbon*: 3 4 6 6 4 3 2 / c.spk!: ( j o j ) j / s.pendulum: 4 4 5 4 3 2 / b.spk: 4 4 4 / c.alt: j y j w',
+    'Quarry Shift|cave|qel|pillars,girders|dd|TA|c.tow: j W j j W / s.steps*: 2 3 4 5 6 5 4 3 / c.gate: o j j2 j / b.press!: 4 3 3 4 2 / c.spk: U W U j D j / u.steps: 2 4 6 4 2 / c.hang!: y j j',
+    'Mist Valley|winter|anh|crystals,rays|ff|BPA|c.spk: j L j D o j2 j / w.ribbon*: 5 3 6 2 5 3 6 / c.hang: j k j U j D j / s.canyon!: 3 2 4 6 5 3 2 / b.cage: 3 3 3 3 3 3 3 3 / u.mines: 4 5 3 6 4 / c.alt!: oo j j j1 / p.spk: 3 2 3',
+    'Piston Opera|city|jxwe|eq,pillars|pd|TBPZ|c.press!: @ & j j j2 w U j D oo j / s.pistons!: 4 5 3 6 2 4 / b.press: 2 2 1 2 2 2 / c.gate*: % B j B j ro j / u.pistons: 3 6 4 2 5 7 / w.steps^!: 6 2 5 3 6 2 3 / p.stal: 2 1 1 2 1 1 1 1 / c.tow^!: W h W y j',
+    'Serpent Code|matrix|cyvo|windows,cables|st|TPAC|w.canyon!: 5 7 3 5 1 3 6 2 7 4 6 1 / c.roof: s 2 j j s 2 ok j / w.teeth: 6 2 4 6 1 5 3 7 / s.doors!: 3 6 2 7 1 5 4 / b.saw*: % 1 1 2 v1 2 w1 1 / w.ringsn!: 5 3 6 2 5 4 / c.mine^!: j H w B j g 2 j g / u.drops: 3 6 2 5 1 / w.spikes^!: 6 2 5 1 6 3 5 2',
+    // 106–110
+    'Lemon Grove|sunset|dkq|cables,rings|rt|P|c.spk: j j3 y j j U j D / s.gates: 4 3 3 5 5 4 / b.spk*: 5 3 5 3 5 / c.alt!: j i j o j / u.ribbon: 3 5 5 4 / c.spk: L j D j j1',
+    'Cargo Lines|city|ahl|girders,windows|ds|AZ|c.gate: j j U j j D j / u.pistons: 4 4 5 3 / c.spk*: T j j2 j D j T j D / s.bars!: 3 5 4 5 3 / b.rails: 3 w3 3 w3 / c.tow: W j o j / s.press: 4 5 4',
+    'Cavern Echo|cave|sgi|crystals,arches|df|BCA|c.hang: o j U j D oo / b.stal*: 3 2 3 w2 3 2 / c.spk!: B j j y k j / w.crystal: 6 2 5 3 6 2 4 / s.teeth: 3 5 4 2 6 / u.spikes!: 4 6 3 5 7 / c.alt: & U o U j D / p.spk: 2 3 2',
+    'Blood Moon Run|sunset|ofzs|rays,chains|rd|TPBA|c.spk^!: @ j j h j ok W j U j D / s.canyon!: 1 4 6 7 4 2 5 6 3 / p.pop: 2 1 2 1 2 1 1 1 1 / c.press*: % W B j ro j q 2 j q / w.saws!: 6 2 5 1 7 2 6 4 / b.big: 2 2 1 2 2 1 1 1 / u.needle^: 5 2 6 3 5 1 2 4 / c.saw^!: w oo w h w j',
+    'Cryo Reactor|winter|nywhl|hexes,girders|tr|TPBACZ|c.press!: @ & j w ro U j D B j H j / w.tunnel!: 5 3 6 2 5 1 6 3 7 4 / u.pistons: 3 6 2 5 1 6 2 / c.orbit*: % s 2 w s 2 oo j g 2 j g / s.doorsn!: 2 5 3 6 1 4 6 / b.rails^: 1 w1 2 v1 1 x2 / p.big!: 1 1 1 1 2 1 / w.canyoni: 6 2 7 1 5 3 6 / c.tow^!: W h j kk W j j / s.giants: 4 6 2 5 1 / u.needlen!: 3 5 2 6 4 3 2',
+    // 111–115
+    'Postcard|city|qah|windows,cables|rf|B|c.spk: j j2 U j D L j D j / s.canyon*: 5 5 4 3 3 4 5 5 / c.alt: o j j w / u.gates: 4 3 5 4 3 / c.spk!: y j j2 j / b.spk: 4 5 3 4 1',
+    'Autumn Wheel|sunset|edm|rings,pillars|st|PT|b.spk: 4 3 4 3 4 2 2 2 / c.saw: w j w j / b.mid*: 3 3 4 3 3 4 / c.spk!: o j y j U j D / s.rings: 4 4 5 3 6 / u.pendulum: 4 5 4 3 6 / c.hang: j i j',
+    'Snow Globe|winter|ntg|rings,crystals|tp|CBA|c.orbit: j o j U o D / s.rings*: 4 5 5 3 3 4 5 / c.spk!: & ( y j o j ) j / w.ribbon: 5 3 6 2 5 2 / p.spk: 3 2 3 2 3 3 3 3 3 / u.drops: 4 5 3 4 6 7 6 / b.cage!: 3 w3 3 3 3 / c.alt: oo j',
+    'Wrecking Crew|storm|dleo|chains,girders|dd|TPBZ|c.tow!: @ W W2 U j W D ro j / s.giants: 3 6 2 5 4 2 5 / b.big*!: % 3 2 2 3 2 2 / c.gate: B j y j w j / u.giants: 5 3 6 2 4 1 / w.gates^!: 6 2 5 3 7 1 4 6 / c.press: W h j W oo / s.drops!: 4 2 6 3 5 3',
+    'Ghost Protocol|matrix|lvsp|windows,blocks|ff|TPABC|c.roof!: & s 2 j q 2 w q j U oo D j / s.doors!: 5 2 7 1 6 3 5 / w.crystal: 6 2 6 1 5 2 7 3 / p.orbit: 1 2 q1 1 2 1 / c.hang*: % g 2 j j g 2 H j B ro j / b.cage!: 1 2 1 w1 2 1 / u.needlei^: 3 6 2 5 1 6 4 3 / w.tunneln!: 5 3 6 4 2 6 3 5 / c.pop^!: w h w kk j / s.pistons: 2 6 3 5 1',
+    // 116–120
+    'Strawberry Lane|candy|mbt|hexes,cables|pp|PC|c.spk: j i j j3 y j / u.gates*: 5 6 6 4 3 3 4 5 / c.alt: j o j L j D j2 / s.ribbon!: 4 2 3 5 6 4 / b.pop: 4 4 3 4 1 / c.spk: i i j w',
+    'Bronze Age|cave|qdf|arches,pillars|dr|AB|c.tow: j W j U j D W / c.gate: j j o j2 / s.teeth*: 4 4 3 5 5 4 / b.stal!: 3 4 3 3 4 / c.spk: L j D y j / w.steps: 5 3 6 3 / u.gates: 4 5 3',
+    'Meteor Shower|space|egz|rays,rings|ts|PTBC|c.mine!: @ j o j j2 w U j D / s.drops*: % 3 4 6 2 5 4 3 / c.spk: ( k j oo j ) / u.drops!: 4 6 3 5 2 1 / b.orbit: 3 2 3 3 2 3 / w.saws: 5 2 6 3 5 2 4 2 / c.orbit^!: & y j o h j / p.spk: 2 2 3 2',
+    'Ember Waltz|lava|zfeq|chains,eq|rd|TPBA|c.spk!: @ j j j2 oo j oo j U j D / w.canyon: 6 3 7 2 6 3 5 2 / c.tow*: % W j j2 W j j2 ro W / s.canyon!: 2 4 7 5 2 1 4 6 / b.saw: 2 2 1 2 2 1 1 1 1 / u.mines!: 5 2 6 3 4 6 / p.stal^: 2 1 1 2 1 1 1 1 1 / c.press^!: j B j h W j',
+    'Titanfall Keep|storm|wfplz|arches,girders|dd|TPBACZ|c.press!: @ & W ro j U W D B j W j / s.teeth!: 1 5 2 6 3 7 1 4 / b.big: 2 1 2 1 w1 2 1 / w.canyon!: 7 1 6 2 7 1 5 3 6 2 / c.spk*: % T W j j D s 2 w s h oo j / u.pistons^!: 2 6 3 5 1 7 2 / p.cage: 1 1 1 2 1 1 1 / s.doors^!: 6 1 5 2 7 3 5 / w.tunnelni: 5 3 6 2 5 4 2 / c.tow^!: W h W kk W j / u.giantsi: 5 2 6 3 4 1 4 / b.railsn^!: 1 w1 1 x1 2 1',
+    // 121–125
+    'Tulip Field|candy|ktm|cables,crystals|rf|P|c.spk: j j w U j D j i j / s.ribbon: 3 4 5 6 5 4 3 / c.spk*: i U i U i j D i j / b.spk: 4 4 4 4 / u.gates!: 4 5 3 4 1 4 / c.alt: j j o',
+    'Night Ferry|ocean|wha|windows,rays|ss|ZA|s.canyon: 4 4 3 2 3 4 / c.spk: j U j j D o j / u.ribbon: 5 4 3 4 6 / c.hang*: j j j3 T j j D3 j / b.rails!: 3 w4 3 3 / c.gate: j y j j j / w.canyon: 5 3 5',
+    'Crystal Maze|cave|sgty|crystals,hexes|tf|BCT|c.spk: j U o D oo j / s.crystal*: 4 5 6 6 4 3 2 2 4 / b.cage!: 3 3 2 3 3 / c.alt: & L j U k D j / w.crystal: 6 2 5 2 6 3 / p.spk!: 3 2 2 3 / u.spikes: 4 6 3 5 4 / c.hang: B j j',
+    'Turbine Hall|storm|helw|rings,girders|sd|TPBZ|c.gate^!: @ j j h j > j w j < / s.pendulum!: 3 6 2 5 4 6 3 / b.orbit^: 2 2 1 2 2 1 1 1 1 1 / c.orbit*: % o j w j q 3 j q / u.pistons!: 4 6 2 5 3 5 / w.rings: 6 2 5 3 6 1 4 / c.spk^!: h j H j oo / s.press: 5 3 6 2 4 6 4',
+    'Hellmouth|lava|ofsfz|chains,arches|rd|TPBAC|c.saw!: @ w W w ro U w D B w / w.teeth!: 7 2 6 1 7 2 5 1 6 / s.giants: 3 6 1 5 2 7 / b.stal!: 1 1 w2 1 1 v1 2 / c.press*: % g 2 w j g Y 2 r j h j / p.big: 1 1 2 1 1 1 2 2 / w.canyonn^!: 5 2 6 3 5 1 6 4 / u.needle: 6 2 5 1 6 3 7 5 / s.doorsi!: 2 6 3 5 1 4 / c.tow^!: W h W s 2 j s kk W / w.saws^: 6 1 5 2 7 3 6',
+    // 126–130
+    'Granary|sunset|qek|pillars,blocks|dr|A|c.tow: j j W j U j D j / u.gates: 4 4 5 4 3 2 4 / c.spk*: U j j U j j D4 j L D / s.bars: 4 5 4 3 4 7 / c.hang!: o j j j / b.spk: 4 5 4 1',
+    'Radio Silence|city|plx|windows,eq|fs|B|c.spk: j j3 j3 U j D / s.tunnel*: 4 4 4 5 5 4 3 3 / c.gate!: j o j j j2 w / b.mid: 4 3 4 3 2 2 / c.alt: w j y j / u.ribbon!: 3 5 4 6 / c.spk: L j D j3',
+    'Magpie Nest|cave|ldr|chains,cables|dt|PCA|c.hang: j U j D o j / b.rails*: 3 w3 x3 w3 3 / c.spk!: Y 2 o j U j D / s.ribbon: 3 2 4 6 5 4 / u.pendulum: 4 5 3 4 5 6 / c.tow!: W k j W / w.steps: 5 2 6 3 5 6 / p.spk: 3 2 3 3',
+    'Voltage Spike|matrix|ycdk|eq,girders|pp|TPBZ|c.spk!: @ & j j j oo j h j U ok D / p.saw: 2 1 2 1 2 1 1 1 1 1 / s.spikes!: 3 6 2 5 1 6 7 / c.pop*: % w y w q 2 j q j / w.canyon!: 6 2 6 1 5 3 7 2 1 / b.saw^: 2 1 2 1 1 1 / u.mines!: 4 6 2 5 3 6 7 / c.gate^: B j h W j',
+    'Abyssal Throne|ocean|wsyfl|arches,rings|st|TPBACZ|c.roof!: @ & o j ok U s 2 j s D j / w.rings!: 6 2 7 1 5 2 6 3 7 / s.doors: 3 6 1 7 2 5 4 / b.orbit!: 1 q2 1 1 q1 2 1 / c.mine*: % ( ro j g 2 w g ) H B j / u.drops^!: 3 6 1 5 2 7 4 3 / w.tunnel: 5 3 6 2 5 1 6 4 / p.pop^!: 1 1 1 2 1 1 2 2 2 / s.rings: 4 2 6 3 5 1 3 / c.press^!: j W h j kk w j / w.spikesni: 5 3 6 4 5 2 5 / s.canyon^!: 1 5 7 3 2 6 4',
+    // 131–135
+    'Chalk Hills|winter|nlq|pillars,cables|rr|Z|c.spk: 2 j j U j D j L j D / s.gates: 4 5 4 4 3 / c.alt: j o j j3 / u.gates*: 3 3 5 5 3 3 5 / b.spk!: 4 4 3 4 1 1 / c.spk: y j j j3',
+    'Signal Tower|city|axd|pillars,girders|ds|AB|c.spk*: U j U j U j U D4 U j D / s.steps: 2 4 6 5 3 / c.gate: j o j j j1 / b.rails!: 3 w3 3 w4 / c.spk: T j j D j / u.steps: 3 5 6 4 / c.alt!: h j j',
+    'Lagoon Lights|ocean|riyt|rays,hexes|ft|BCP|c.spk: o j k j U j D / u.ribbon*: 2 4 6 6 4 2 3 5 / c.hang!: & i y j ok / s.pendulum: 4 5 3 5 4 6 / w.ribbon: 6 2 5 3 6 7 / b.pop!: 3 3 3 w3 3 / c.alt: j L j D o / p.spk: 2 3 2 3 3',
+    'Blackout|storm|lpwg|windows,rays|ff|TPAB|c.roof!: @ j o j w U oo D j / s.doors: 3 5 2 6 4 2 1 4 / b.cage!: 2 2 2 w2 2 / c.hang*: % B j ro j s 2 j s / w.gates: 6 2 5 3 6 1 3 / u.needle!: 4 6 2 5 3 1 / p.stal^: 2 1 2 1 / c.tow^!: W h j W',
+    'Molten Core|lava|fzodq|pillars,eq|rd|TPBACZ|c.tow!: @ & W W h W U ro D B j / s.canyon!: 1 5 7 2 6 1 4 7 3 / w.saws: 6 2 5 1 7 2 6 3 / b.big^!: 1 2 1 1 w2 1 1 / c.press*: % Y 2 r j g 2 w j g kk j / u.giants!: 3 6 1 5 2 7 4 5 / p.saw: 1 1 2 1 1 1 2 2 2 / w.tunneln!: 5 3 6 2 5 4 6 3 / s.pistons^: 6 2 5 1 6 3 2 / c.mine^!: j s 2 w s h W j / w.teethi: 6 1 5 3 7 2 / b.railsn!: 1 w1 2 v1 1 1',
+    // 136–140
+    'Orchard Bell|sunset|mqk|arches,cables|rf|P|c.spk: j j U j D o j j / b.spk: 4 5 4 5 1 / c.hang: j j i j j1 / s.ribbon*: 5 6 5 3 2 3 5 / c.alt!: j L j D y / u.gates: 4 3 5 4 1',
+    'Clockwork|city|dqx|rings,girders|st|TA|c.gate*: j j2 o j j2 j U j D / b.press: 4 3 4 3 2 2 2 / s.pistons: 4 5 3 4 5 7 / c.spk!: y j k j / u.pistons: 3 5 4 6 5 / c.tow: W j W / w.steps: 5 3 6 2',
+    'Starling Flight|space|tgn|hexes,rays|ts|CBP|u.ribbon*: 3 5 6 4 2 3 5 6 4 / c.spk: ( o j j ) j / s.ribbon: 2 4 6 5 3 2 / w.ribbon!: 5 3 6 2 5 3 6 3 / c.alt: & U j D k j / u.mines: 4 6 3 5 2 4 7 / b.spk!: 3 3 3 / s.crystal: 4 5 3 1',
+    'Havoc Parade|candy|xbfj|chains,eq|pd|TPBZ|c.alt!: @ j w ok j U w D oo B j / u.needle: 3 5 2 6 4 1 3 / p.big!: 2 1 1 2 1 1 1 1 1 1 / c.orbit*: % g 2 j w g j h ro j / s.mines!: 3 6 2 5 1 4 / b.mid: 2 2 1 2 2 1 1 1 1 1 1 / w.gates^!: 6 2 5 1 7 3 2 / c.tow^: W y W kk j',
+    'Void Emperor|space|spxfl|arches,hexes|tt|TPBACZ|c.spk!: @ & s 2 w q 2 j g 2 j s oo j / w.canyon!: 7 1 6 2 7 1 6 2 5 3 / s.doorsn: 2 6 1 5 3 7 2 / p.orbit!: 1 q1 1 1 q2 1 1 / c.press*: % T w ro j D B j H W j / u.needlei^!: 5 1 6 2 7 3 5 / b.cage: 1 1 w1 2 1 v1 1 / w.tunnelni!: 5 3 6 2 5 4 6 2 / s.giants^: 4 1 6 2 7 3 4 / c.tow^!: W h kk W s 2 w s j / w.rings^!: 6 2 5 1 6 3 7 4 3 / s.teethi: 3 6 2 5 1 4 2',
+    // 141–145
+    'Cherry Hour|sunset|mbq|cables,windows|rs|PC|c.spk: j i j U j D j j / s.canyon*: 4 5 6 5 3 2 3 5 / c.alt: o j y j / b.spk: 4 4 3 4 1 1 1 / c.hang!: L j U j D j / u.gates: 4 5 4 7',
+    'Steel Canyon|storm|lhn|girders,pillars|dd|TA|c.tow: W j U W D j j / s.canyon: 3 2 4 6 5 3 1 / c.gate!: j o j j w / b.press*: 3 3 4 3 3 2 / u.pistons: 4 5 3 4 5 2 / c.spk: Y 2 j U j D / s.press!: 4 3 5 2',
+    'Dream Engine|space|jgyt|rings,eq|tf|BCPA|c.orbit: & o j U ok D j / w.crystal*: 6 2 5 2 6 3 5 3 / p.spk: 2 3 2 2 3 3 3 / c.spk!: ( Y 2 o j ) y j / s.rings: 3 5 4 6 2 5 / b.orbit: 3 2 w3 2 3 / u.mines!: 5 3 6 4 / c.alt: z 3 j j',
+    'Warpath|lava|feoz|chains,blocks|rd|TPBAZ|c.press!: @ j W j ro w U j D B j / s.teeth!: 2 5 3 6 1 4 7 / b.saw: 2 1 2 v2 1 2 / w.canyon*!: % 6 2 7 1 5 2 6 3 / c.tow: W h W y W / p.big!: 1 2 1 2 1 1 / u.drops^: 3 6 2 5 4 6 7 6 / s.doors^!: 6 2 5 1 4 / c.saw: w oo w j',
+    'Omega Pulse|matrix|ofxyz|eq,hexes|pp|TPBACZ|c.spk!: @ & j h ok s 2 w s U ro D B j / w.spikes!: 6 1 7 2 6 1 5 3 7 2 / s.doors: 2 6 1 7 3 5 1 / b.rails^!: 1 w1 1 x1 v2 1 1 / c.orbit*: % ( g 2 w g ) Y 2 r j H kk j / u.needlen!: 3 6 2 5 1 6 4 3 5 / p.cage: 1 1 1 1 2 1 1 / w.tunnelni^!: 5 3 6 2 5 4 6 3 5 / s.pistonsi: 3 6 2 5 1 2 / c.press^!: W j h B W ro j / w.rings^: 7 2 5 1 6 3 / s.giantsn^!: 5 2 6 1 4 / p.big!: 1 1 2 1 1 2 2 2',
+    // 146–150
+    'Homecoming|city|aqc|windows,cables|rf|BP|c.spk: j j U j D j L j D / s.gates: 4 3 4 5 5 4 / c.alt*: & j o j U U j D4 y j / u.ribbon: 3 4 6 4 / b.spk!: 4 4 4 1 / c.hang: j i j j',
+    'Lighthouse|ocean|dha|rays,pillars|ds|ACZ|c.spk: U U U j j D4 j / s.ribbon*: 2 2 3 4 5 6 6 5 / c.gate: j j y j w / w.canyon!: 5 3 6 2 5 3 2 / b.rails: 3 w3 3 3 2 / u.steps: 2 4 6 4 / c.alt: o L j D',
+    'Aurora Crown|winter|ygnx|crystals,rings|tp|BCTP|c.spk: & o j k U oo D j / s.crystal*!: % 3 5 6 4 2 3 5 6 / w.ribbon: 6 2 5 3 6 2 1 / c.orbit!: q 3 j j q h j / u.pendulum: 4 6 3 5 2 3 / b.cage: 3 2 w2 3 2 / p.spk!: 2 2 2 3 / c.hang: Y 2 ok j',
+    'Last Foundry|lava|efqo|girders,chains|dr|TPBAZ|c.tow!: @ W ro j U W D h W / w.teeth: 6 2 5 1 7 2 6 7 / s.press!: 3 6 2 5 4 1 2 3 / b.stal*: % 2 1 2 w2 1 2 / c.press: B j y w oo j / p.pop!: 2 1 1 2 1 1 1 1 1 1 1 / u.pistons^: 5 2 6 3 5 1 3 5 / c.gate^!: W j H j kk w / s.doors: 5 2 6 1 4 3 5',
+    'NEON ENDGAME|space|fxzyol|arches,eq|rd|TPBACZ|c.press!: @ & j w h W s 2 w s U ro D B j / w.canyon!: 7 1 7 1 6 2 7 1 5 3 / s.doorsn!: 1 6 2 7 1 5 3 / b.big^: 1 1 w1 1 v2 1 1 / c.orbit*!: % T w kk j D g 2 w j g H ro j / u.needlei^!: 6 1 5 2 7 1 6 / p.orbit: 1 q1 1 1 q1 1 1 / w.tunnelni^!: 5 3 6 2 5 4 6 2 5 3 / s.giants^: 4 1 7 2 6 1 / c.tow^!: W h W B j s 2 j s oko W / w.spikes^!: 6 1 7 2 5 1 6 3 / b.railsn!: 1 w1 1 x1 1 v1 1 / s.teethi^!: 2 6 1 5 3 7 / c.alt^!: j h w ok W j j'
+];

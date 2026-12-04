@@ -16,9 +16,14 @@ function isGameFrozen() {
     return paused || isModalOpen();
 }
 
+// Идёт повтор макроса: кнопкой управляет запись
+function isReplaying() {
+    return !!mhState.macroPlay && typeof Hack !== 'undefined' && Hack.replaying();
+}
+
 function pressInput(source) {
     // Пока играет бот, кнопкой управляет только он
-    if (gameState !== 'PLAYING' || isGameFrozen() || mhState.botEnabled) return;
+    if (gameState !== 'PLAYING' || isGameFrozen() || mhState.botEnabled || isReplaying()) return;
     heldSources.add(source);
     isHoldingInput = true;
     handleActionPress(false);
@@ -26,13 +31,15 @@ function pressInput(source) {
 }
 
 function releaseInput(source) {
-    if (!heldSources.delete(source) || heldSources.size) return;
+    if (!heldSources.delete(source) || heldSources.size || isReplaying()) return;
     isHoldingInput = false;
     dashActive = false;
 }
 
 function releaseAllInput() {
     heldSources.clear();
+    // Кнопкой бота распоряжается только он: пауза посреди его нажатия не должна превращаться в новое нажатие
+    if (mhState.botEnabled || isReplaying()) return;
     isHoldingInput = false;
     dashActive = false;
 }
@@ -65,14 +72,8 @@ function startRhythmLevel() {
 
 function updateExitLabels() {
     const toEditor = !!activeLevel?.fromEditor;
-    setIconLabel('hudBackBtn', toEditor ? 'tools' : 'home', toEditor ? 'В редактор' : 'Меню');
-    setIconLabel('pauseExitBtn', toEditor ? 'tools' : 'home', toEditor ? 'Вернуться в редактор' : 'Выйти в меню');
-}
-
-function setIconLabel(id, name, text) {
-    const el = document.getElementById(id);
-    if (typeof icon === 'function') el.innerHTML = `${icon(name)} ${text}`;
-    else el.textContent = text;
+    document.getElementById('hudBackBtn').textContent = toEditor ? 'В редактор' : 'Меню';
+    document.getElementById('pauseExitBtn').textContent = toEditor ? 'Вернуться в редактор' : 'Выйти в меню';
 }
 
 // Из теста редактора возвращаемся в редактор, из остальных мест — в меню

@@ -18,7 +18,7 @@ function goToMenu() {
     releaseAllInput();
     hideAllScreens();
     document.getElementById('mainMenu').classList.remove('hidden');
-    document.getElementById('hudBackBtn').innerHTML = `${icon('home')} Меню`;
+    document.getElementById('hudBackBtn').textContent = 'Меню';
     document.getElementById('hudBackBtn').classList.add('hidden');
 }
 
@@ -74,7 +74,7 @@ function coinSlots(level) {
 function bestLabel(level) {
     if (!level.rewarded) return '';
     const best = levelBestOf(level.id);
-    if (best >= 100) return `<span class="text-emerald-400">${icon('check')} Пройден</span>`;
+    if (best >= 100) return '<span class="text-emerald-400">Пройден</span>';
     return best ? `<span class="text-slate-300">Рекорд ${best}%</span>` : '';
 }
 
@@ -84,13 +84,13 @@ function levelCard(l) {
         <div class="level-card p-3 rounded-2xl bg-slate-900/90 border ${l.isXmas ? 'border-sky-400/50' : 'border-slate-800'} flex items-center gap-2.5">
             ${faceSvg(faceKey(l), 'face-lg')}
             <div class="flex-1 min-w-0">
-                <div class="font-bold text-sm text-white">${l.isXmas ? `<span class="text-sky-300">${icon('snow')}</span> ` : ''}${l.num}. ${escapeHtml(l.name)}</div>
+                <div class="font-bold text-sm text-white">${l.num}. ${escapeHtml(l.name)}</div>
                 <div class="text-xs text-cyan-300 mt-0.5">${l.diff} • ${l.stars} <span class="text-yellow-300">${icon('star')}</span></div>
                 <div class="flex flex-wrap items-center gap-x-2 text-[11px] mt-0.5">${coinSlots(l)}${bestLabel(l)}</div>
                 <div class="best-bar"><div style="width:${best}%"></div></div>
             </div>
             <button data-click="startLevelById" data-args="${l.id}" aria-label="Играть: ${escapeHtml(l.name)}" class="neon-btn px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-slate-950 font-black text-xs whitespace-nowrap">
-                ${icon('play')} Играть
+                Играть
             </button>
         </div>
     `;
@@ -101,7 +101,7 @@ function renderLevelsSummary() {
     if (!box) return;
     const coins = coinTotals(officialLevels);
     const done = officialLevels.filter(l => userStats.completedIds.includes(l.id)).length;
-    box.innerHTML = `<span>${icon('check')} Пройдено ${done} / ${officialLevels.length}</span><span>${icon('secret')} Секретные монеты ${coins.have} / ${coins.total}</span>`;
+    box.innerHTML = `<span>Пройдено ${done} / ${officialLevels.length}</span><span>${icon('secret')} Секретные монеты ${coins.have} / ${coins.total}</span>`;
 }
 
 function openDemonFilterModal() {
@@ -184,11 +184,11 @@ function renderPeriodScreen() {
             </div>
         </div>
         <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800">
-            <div class="text-xs font-bold text-slate-300 mb-1.5">${claimed ? `<span class="text-emerald-400">${icon('check')} ${text.done}</span>` : 'Награда за прохождение (один раз за период)'}</div>
+            <div class="text-xs font-bold text-slate-300 mb-1.5">${claimed ? `<span class="text-emerald-400">${text.done}</span>` : 'Награда за прохождение (один раз за период)'}</div>
             <div class="flex flex-wrap justify-center gap-2 ${claimed ? 'opacity-40' : ''}">${rewardHtml(PERIOD_REWARDS[periodKind])}</div>
         </div>
         <button data-click="startPeriodLevel" class="neon-btn py-3 rounded-2xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-black text-sm">
-            ${icon('play')} ${claimed ? 'Сыграть ещё раз' : 'Играть'}
+            ${claimed ? 'Сыграть ещё раз' : 'Играть'}
         </button>` : '<p class="p-4 rounded-2xl bg-slate-900 border border-slate-800 text-sm text-slate-300">Уровень для этого раздела пока не добавлен.</p>'}
         <div class="text-xs text-slate-400">${text.next}</div>
         <div id="periodCountdown" class="font-display text-3xl font-black text-amber-300 tabular-nums">${formatCountdown(info.endsAt - Date.now())}</div>
@@ -220,15 +220,15 @@ function levelName(id) {
     return l ? l.name : id;
 }
 
-function hubTitle(iconName, text, color) {
-    return `<h3 class="font-bold text-sm ${color} mb-3">${icon(iconName)} ${text}</h3>`;
+function hubTitle(text, color) {
+    return `<h3 class="font-bold text-sm ${color} mb-3">${text}</h3>`;
 }
 
 function renderHubSubTab() {
     const box = document.getElementById('hubDynamicContent');
     if (!box) return;
     if (hubSubTab === 'mappacks' || hubSubTab === 'gauntlets') {
-        box.innerHTML = hubTitle('pack', 'MAP PACKS И GAUNTLETS (награда: золотые монеты)', 'text-amber-300') +
+        box.innerHTML = hubTitle('MAP PACKS И GAUNTLETS (награда: золотые монеты)', 'text-amber-300') +
             MAP_PACKS.map(p => {
                 const claimed = userStats.claimedMapPacks.includes(p.id);
                 const done = p.levels.filter(id => userStats.completedIds.includes(id)).length;
@@ -240,22 +240,22 @@ function renderHubSubTab() {
                             <div class="text-[11px] text-slate-400">${p.levels.map(id => escapeHtml(levelName(id))).join(' + ')} • +${p.reward} ${icon('gold')}</div>
                         </div>
                         <button data-click="claimMapPack" data-args="${p.id}" class="px-3 py-1.5 rounded-xl ${!claimed && ready ? 'bg-amber-400 text-slate-950 font-black' : 'bg-slate-800 text-slate-500'} text-xs">
-                            ${claimed ? `${icon('check')} Получено` : ready ? `Забрать +${p.reward} ${icon('gold')}` : `${icon('lock')} Пройди уровни`}
+                            ${claimed ? 'Получено' : ready ? `Забрать +${p.reward} ${icon('gold')}` : 'Пройди уровни'}
                         </button>
                     </div>
                 `;
             }).join('');
     } else if (hubSubTab === 'saved') {
-        box.innerHTML = hubTitle('folder', `МОИ СОХРАНЁННЫЕ УРОВНИ (${savedCustomLevels.length})`, 'text-cyan-300') +
+        box.innerHTML = hubTitle(`МОИ СОХРАНЁННЫЕ УРОВНИ (${savedCustomLevels.length})`, 'text-cyan-300') +
             (savedCustomLevels.length === 0 ? `<p class="text-xs text-slate-400">Пока пусто. Создай уровень в Редакторе!</p>` :
             savedCustomLevels.map(l => `
                 <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 mb-2">
-                    <span class="font-bold text-xs">${escapeHtml(l.name)} (${l.objects.length} obj)</span>
+                    <span class="font-bold text-xs">${escapeHtml(l.name)} (объектов: ${l.objects.length})</span>
                     <div class="flex flex-wrap gap-2">
-                        <button data-click="startLevelById" data-args="${l.id}" aria-label="Играть" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">${icon('play')}</button>
-                        <button data-click="editSavedById" data-args="${l.id}" aria-label="Редактировать" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold">${icon('edit')}</button>
-                        <button data-click="publishSavedById" data-args="${l.id}" class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-xs">${icon('share')} Поделиться</button>
-                        <button data-click="deleteSavedById" data-args="${l.id}" aria-label="Удалить" class="px-2.5 py-1 rounded-lg bg-rose-900/70 text-xs font-bold">${icon('trash')}</button>
+                        <button data-click="startLevelById" data-args="${l.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">Играть</button>
+                        <button data-click="editSavedById" data-args="${l.id}" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold">Редактировать</button>
+                        <button data-click="publishSavedById" data-args="${l.id}" class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-xs">Поделиться</button>
+                        <button data-click="deleteSavedById" data-args="${l.id}" class="px-2.5 py-1 rounded-lg bg-rose-900/70 text-xs font-bold">Удалить</button>
                     </div>
                 </div>
             `).join(''));
@@ -266,7 +266,7 @@ function renderHubSubTab() {
     } else {
         box.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                ${hubTitle('globe', `УРОВНИ СООБЩЕСТВА (${communityLevels.length})`, 'text-lime-300')}
+                ${hubTitle(`УРОВНИ СООБЩЕСТВА (${communityLevels.length})`, 'text-lime-300')}
                 <input id="communitySearchInput" data-input="renderCommunityList" type="text" placeholder="Поиск..." class="px-3 py-1 rounded-xl bg-slate-950 border border-slate-700 text-xs">
             </div>
             <div id="communityList"></div>`;
@@ -276,8 +276,8 @@ function renderHubSubTab() {
 
 function renderScores() {
     const done = userStats.completedIds;
-    const tile = (iconName, label, value) => `<div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-        <div class="text-[11px] text-slate-400">${icon(iconName)} ${label}</div><div class="font-display text-lg font-black text-white">${value}</div></div>`;
+    const tile = (label, value) => `<div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+        <div class="text-[11px] text-slate-400">${label}</div><div class="font-display text-lg font-black text-white">${value}</div></div>`;
     const coins = coinTotals(officialLevels);
     const tiers = [['easy', 'Easy / Normal'], ['hard', 'Hard / Insane'], ['demon', 'Demons']].map(([tier, label]) => {
         const all = officialLevels.filter(l => l.tier === tier);
@@ -288,16 +288,16 @@ function renderScores() {
     const known = [...officialLevels, ...communityLevels, ...(typeof WEEKLY_LEVELS === 'undefined' ? [] : WEEKLY_LEVELS)];
     const records = known.filter(l => userStats.levelBest[l.id] > 0)
         .sort((a, b) => userStats.levelBest[b.id] - userStats.levelBest[a.id]).slice(0, 8);
-    return hubTitle('trophy', 'ТВОИ РЕЗУЛЬТАТЫ', 'text-amber-300') +
+    return hubTitle('ТВОИ РЕЗУЛЬТАТЫ', 'text-amber-300') +
         `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-            ${tile('check', 'Официальных пройдено', `${officialLevels.filter(l => done.includes(l.id)).length} / ${officialLevels.length}`)}
-            ${tile('star', 'Звёзды', userStats.stars)}
-            ${tile('secret', 'Секретные монеты', `${coins.have} / ${coins.total}`)}
-            ${tile('orb', 'Сферы', userStats.orbs)}
-            ${tile('gold', 'Золото', userStats.goldCoins)}
-            ${tile('chest', 'Открыто сундуков', userStats.chestsOpened)}
-            ${tile('calendar', 'Наград Daily', userStats.periodWins.daily || 0)}
-            ${tile('crown', 'Наград Weekly', userStats.periodWins.weekly || 0)}
+            ${tile('Официальных пройдено', `${officialLevels.filter(l => done.includes(l.id)).length} / ${officialLevels.length}`)}
+            ${tile('Звёзды', userStats.stars)}
+            ${tile('Секретные монеты', `${coins.have} / ${coins.total}`)}
+            ${tile('Сферы', userStats.orbs)}
+            ${tile('Золото', userStats.goldCoins)}
+            ${tile('Открыто сундуков', userStats.chestsOpened)}
+            ${tile('Наград Daily', userStats.periodWins.daily || 0)}
+            ${tile('Наград Weekly', userStats.periodWins.weekly || 0)}
         </div>
         ${tiers}
         <div class="text-xs font-bold text-cyan-300 mt-3 mb-1.5">Лучшие результаты</div>
@@ -307,7 +307,7 @@ function renderScores() {
 }
 
 function renderQuests() {
-    return hubTitle('scroll', 'КВЕСТЫ', 'text-amber-300') + QUESTS.map(q => {
+    return hubTitle('КВЕСТЫ', 'text-amber-300') + QUESTS.map(q => {
         const value = Math.min(q.goal, q.value());
         const claimed = userStats.claimedQuests.includes(q.id);
         const ready = value >= q.goal;
@@ -318,7 +318,7 @@ function renderQuests() {
                 <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 mt-1"><span>${value} / ${q.goal}</span>${rewardHtml(q.reward)}</div>
             </div>
             <button data-click="claimQuest" data-args="${q.id}" class="px-3 py-1.5 rounded-xl ${!claimed && ready ? 'bg-amber-400 text-slate-950 font-black' : 'bg-slate-800 text-slate-500'} text-xs">
-                ${claimed ? `${icon('check')} Получено` : ready ? 'Забрать' : `${icon('lock')} В процессе`}
+                ${claimed ? 'Получено' : ready ? 'Забрать' : 'В процессе'}
             </button>
         </div>`;
     }).join('');
@@ -342,4 +342,5 @@ function refreshEconomyViews() {
     if (visible('levelsScreen')) renderOfficialLevels();
     if (visible('creativeHubScreen')) renderHubSubTab();
     if (visible('periodScreen')) renderPeriodScreen();
+    if (visible('garageScreen')) renderGarage();
 }

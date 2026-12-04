@@ -169,3 +169,220 @@ body.mh-hidehud #mhButton { opacity: 0.3; }
     #editorToolbar > div > * { flex-shrink: 0; white-space: nowrap; }
 }
 .mh-row.flex-col { align-items: stretch; }
+
+/* Редактор: крупные кнопки, режимы слева, палитра или действия снизу */
+#editorScreen { display: flex; flex-direction: column; gap: 0.5rem; padding: 4rem 0.75rem 0.75rem; }
+#editorScreen.hidden { display: none; }
+.ed-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; min-width: 2.75rem; padding: 0 0.85rem; border-radius: 0.8rem; background: #1e293b; border: 2px solid #475569; color: #f1f5f9; font-size: 0.85rem; font-weight: 800; white-space: nowrap; touch-action: manipulation; }
+.ed-btn:hover:not(:disabled) { border-color: #94a3b8; }
+.ed-btn:active:not(:disabled) { transform: scale(0.95); }
+.ed-btn:disabled { opacity: 0.38; cursor: default; }
+.ed-btn svg { width: 1.5rem; height: 1.5rem; flex-shrink: 0; fill: currentColor; }
+.ed-btn.ed-on, .ed-cat.ed-on { background: #06b6d4; border-color: #ffffff; color: #020617; }
+.ed-icon { padding: 0; }
+.ed-btn.ed-go { background: #10b981; border-color: #6ee7b7; color: #022c22; }
+.ed-btn.ed-save { background: #06b6d4; border-color: #a5f3fc; color: #082f49; }
+.ed-btn.ed-share { background: #fbbf24; border-color: #fde68a; color: #1c1917; }
+.ed-btn.ed-danger { background: #be123c; border-color: #fb7185; color: #fff; }
+#editorToolbar { display: flex; flex-shrink: 0; align-items: center; gap: 0.5rem; padding: 0.4rem; border-radius: 1rem; background: rgba(2, 6, 23, 0.95); border: 1px solid rgba(6, 182, 212, 0.4); }
+#editorScreen .ed-name { flex: 1 1 8rem; min-width: 0; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.8rem; background: #0f172a; border: 2px solid #334155; color: #fff; font-size: 1rem; font-weight: 700; }
+#editorMain { display: flex; flex: 1 1 0; min-height: 0; gap: 0.5rem; }
+#editorModes { display: grid; flex-shrink: 0; width: 8rem; grid-template-columns: 1fr 1fr; align-content: start; gap: 0.35rem; padding: 0.4rem; border-radius: 1rem; background: rgba(2, 6, 23, 0.95); border: 1px solid rgba(6, 182, 212, 0.4); overflow-y: auto; }
+#editorModes .ed-btn { min-width: 0; }
+#editorModes .ed-mode { grid-column: 1 / -1; flex-direction: column; gap: 0.1rem; min-height: 3.75rem; padding: 0.25rem; }
+#editorStage { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; border-radius: 1rem; overflow: hidden; border: 1px solid rgba(6, 182, 212, 0.4); background: #020617; }
+#editorStage .ed-status { position: absolute; left: 0.5rem; top: 0.4rem; right: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem; pointer-events: none; }
+#editorStage .ed-status span { padding: 0.15rem 0.5rem; border-radius: 0.5rem; background: rgba(2, 6, 23, 0.8); font-size: 0.72rem; font-weight: 700; color: #67e8f9; }
+#editorStage .ed-status #editorHint { color: #e2e8f0; }
+#editorDpad { position: absolute; right: 0.5rem; bottom: 0.5rem; display: grid; grid-template-columns: repeat(3, 3rem); gap: 0.25rem; }
+#editorDpad .ed-btn { width: 3rem; min-height: 2.75rem; background: rgba(30, 41, 59, 0.88); }
+#editorDpad .ed-step { grid-column: 1 / -1; min-height: 2rem; order: -1; justify-self: end; }
+#editorDpad .ed-step.ed-on { background: #06b6d4; }
+#editorDpad.ed-moving [data-click="editorArrow"] { border-color: #facc15; color: #fde047; }
+#editorSettings { position: absolute; right: 0.5rem; top: 0.5rem; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; width: min(26rem, calc(100% - 1rem)); max-height: calc(100% - 1rem); overflow-y: auto; padding: 0.6rem; border-radius: 1rem; background: #020617; border: 1px solid #22d3ee; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6); }
+#editorSettings.hidden { display: none; }
+#editorSettings label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.7rem; font-weight: 700; color: #94a3b8; }
+#editorSettings .ed-btn { white-space: normal; text-align: center; }
+#editorDock { flex-shrink: 0; min-width: 0; padding: 0.4rem; border-radius: 1rem; background: rgba(2, 6, 23, 0.95); border: 1px solid #1e293b; }
+#editorScreen #editorPalette { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 0.35rem; min-width: 0; max-height: none; overflow: visible; padding: 0; background: none; border: 0; }
+#editorScreen #editorPalette.hidden, #editorSelectBar.hidden, #editorEraseBar.hidden { display: none; }
+#editorPalette .ed-cats { display: flex; gap: 0.3rem; overflow-x: auto; }
+.ed-cat { flex-shrink: 0; min-height: 2.25rem; padding: 0 0.85rem; border-radius: 0.7rem; background: #0f172a; border: 2px solid #334155; color: #e2e8f0; font-size: 0.8rem; font-weight: 800; white-space: nowrap; }
+#editorPalette .ed-cat-select { display: none; }
+#editorPalette .ed-tools { display: flex; gap: 0.35rem; min-width: 0; overflow-x: auto; padding-bottom: 2px; }
+.ed-tool { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; width: 4.75rem; min-height: 4.25rem; padding: 0.25rem; border-radius: 0.8rem; background: #0f172a; border: 2px solid #334155; color: #e2e8f0; }
+.ed-tool canvas { width: 2.25rem; height: 2.25rem; }
+.ed-tool span { width: 100%; font-size: 0.65rem; line-height: 0.75rem; font-weight: 700; text-align: center; overflow: hidden; max-height: 1.5rem; }
+.ed-tool.ed-on { background: rgba(6, 182, 212, 0.35); border-color: #ffffff; }
+#editorSelectBar { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+#editorSelCount { font-size: 0.8rem; font-weight: 800; color: #fde047; white-space: nowrap; }
+#editorSelectBar .ed-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+#editorEraseBar { padding: 0.6rem; font-size: 0.8rem; font-weight: 700; color: #fda4af; text-align: center; }
+.ed-help { width: 100%; max-width: 40rem; max-height: 90vh; overflow-y: auto; padding: 1rem; border-radius: 1.25rem; background: #020617; border: 1px solid #22d3ee; }
+.ed-help h4 { margin: 0.75rem 0 0.35rem; font-size: 0.85rem; font-weight: 900; color: #f0abfc; }
+.ed-help dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.3rem 0.75rem; font-size: 0.78rem; }
+.ed-help dt { font-weight: 800; color: #fde047; }
+.ed-help dd { color: #e2e8f0; }
+/* Телефон вертикально: шапка в две строки, режимы строкой над холстом */
+@media (max-width: 640px) {
+    #editorScreen { padding: 6.5rem 0.5rem 0.5rem; gap: 0.35rem; }
+    #editorScreen #editorToolbar { flex-wrap: wrap; gap: 0.35rem; }
+    #editorScreen .ed-name { flex-basis: calc(100% - 11rem); }
+    #editorToolbar .ed-settings-btn { order: -1; }
+    #editorToolbar .ed-help-btn { order: -1; }
+    #editorToolbar .ed-name { order: -2; }
+    #editorToolbar .ed-go, #editorToolbar .ed-save, #editorToolbar .ed-share { flex: 1 1 5rem; }
+    #editorMain { flex-direction: column; gap: 0.35rem; }
+    #editorModes { width: auto; grid-template-columns: repeat(12, minmax(0, 1fr)); overflow: visible; }
+    #editorModes .ed-mode { grid-column: span 4; flex-direction: row; gap: 0.25rem; min-height: 3rem; font-size: 0.8rem; }
+    #editorModes .ed-icon { grid-column: span 3; }
+    #editorSelectBar .ed-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #editorSelectBar .ed-btn { min-width: 0; padding: 0 0.2rem; font-size: 0.75rem; white-space: normal; line-height: 0.95rem; }
+}
+/* Телефон боком: всё компактнее, палитра в одну строку со списком разделов */
+@media (max-height: 480px) {
+    #editorScreen { padding: 3.5rem 0.5rem 0.4rem; gap: 0.3rem; }
+    #editorScreen #editorToolbar { flex-wrap: nowrap; overflow: visible; padding: 0.2rem; }
+    #editorToolbar .ed-btn, #editorScreen .ed-name { min-height: 2.35rem; }
+    #editorMain { gap: 0.3rem; }
+    #editorModes { width: 7rem; gap: 0.2rem; padding: 0.2rem; }
+    #editorModes .ed-btn { min-height: 2.35rem; }
+    #editorModes .ed-mode { flex-direction: row; justify-content: flex-start; gap: 0.35rem; min-height: 2.5rem; padding: 0 0.4rem; font-size: 0.8rem; }
+    #editorModes .ed-mode svg { width: 1.15rem; height: 1.15rem; }
+    #editorDpad { grid-template-columns: repeat(3, 2.75rem); gap: 0.2rem; right: 0.35rem; bottom: 0.35rem; }
+    #editorDpad .ed-btn { width: 2.75rem; min-height: 2.4rem; }
+    #editorDpad .ed-step { grid-column: auto; grid-row: 1 / 3; order: -1; position: absolute; right: calc(100% + 0.2rem); bottom: 0; }
+    #editorStage .ed-status { top: 0.25rem; }
+    #editorSettings { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(34rem, calc(100% - 1rem)); }
+    #editorSettings .ed-btn { min-height: 2.25rem; }
+    #editorDock { padding: 0.2rem; }
+    #editorScreen #editorPalette { flex-direction: row; align-items: stretch; flex-wrap: nowrap; overflow: visible; gap: 0.3rem; }
+    #editorPalette .ed-cats { display: none; }
+    #editorPalette .ed-cat-select { display: block; flex-shrink: 0; width: 8rem; border-radius: 0.7rem; background: #0f172a; border: 2px solid #22d3ee; color: #fff; font-size: 0.8rem; font-weight: 800; padding: 0 0.3rem; }
+    #editorPalette .ed-tools { flex: 1 1 0; }
+    .ed-tool { width: 4.25rem; min-height: 3.25rem; gap: 0; padding: 0.15rem; }
+    .ed-tool canvas { width: 1.9rem; height: 1.9rem; }
+    .ed-tool span { max-height: 0.75rem; white-space: nowrap; text-overflow: ellipsis; }
+    #editorSelectBar { flex-direction: row; align-items: center; gap: 0.4rem; }
+    #editorSelectBar .ed-actions { flex: 1 1 0; flex-wrap: nowrap; overflow-x: auto; }
+    #editorSelectBar .ed-btn { flex-shrink: 0; min-height: 2.75rem; }
+    #editorEraseBar { padding: 0.35rem; }
+    .ed-help { max-height: 94vh; }
+}
+
+/* Редактор: панель свойств */
+#editorProps { display: flex; flex-direction: column; flex-shrink: 0; width: 19rem; min-height: 0; overflow-y: auto; border-radius: 1rem; background: rgba(2, 6, 23, 0.97); border: 1px solid #f0abfc; }
+#editorProps.hidden { display: none; }
+.ed-props-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.4rem 0.6rem; background: #020617; border-bottom: 1px solid #334155; font-size: 0.9rem; color: #f0abfc; }
+.ed-props-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-props-body { display: flex; flex-direction: column; gap: 0.65rem; padding: 0.6rem; }
+.ed-field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.75rem; font-weight: 800; color: #cbd5e1; }
+.ed-check { flex-direction: row; align-items: center; min-height: 2.75rem; }
+.ed-check input { width: 1.5rem; height: 1.5rem; }
+.ed-stepper { display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; gap: 0.3rem; }
+#editorProps .ed-btn { padding: 0 0.5rem; }
+#editorProps .ed-stepper .ed-btn { font-size: 1.35rem; padding: 0; }
+.ed-input { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0 0.5rem; border-radius: 0.8rem; background: #0f172a; border: 2px solid #334155; color: #fff; font-size: 1rem; font-weight: 800; text-align: center; }
+.ed-color { padding: 0.2rem; }
+.ed-range { width: 100%; height: 2rem; accent-color: #22d3ee; touch-action: none; }
+.ed-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.ed-row .ed-btn { flex: 1 1 6rem; }
+.ed-note { font-size: 0.72rem; font-weight: 600; color: #94a3b8; }
+.ed-note.ed-warn { color: #fda4af; }
+.ed-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.3rem; }
+.ed-swatches button { height: 2.25rem; border-radius: 0.5rem; border: 2px solid rgba(255, 255, 255, 0.2); }
+.ed-swatches button.ed-on { border-color: #fff; box-shadow: 0 0 8px #fff; }
+#editorScreen.ed-with-props #editorSettings { display: none; }
+/* Выбор точки на поле: панель сворачивается в шапку и открывает холст */
+#editorScreen.ed-picking .ed-props-body { display: none; }
+#editorScreen.ed-picking #editorDpad { opacity: 0.6; }
+@media (max-width: 640px) {
+    #editorProps { width: auto; height: 48%; }
+    #editorScreen.ed-with-props #editorDock, #editorScreen.ed-with-props #editorToolbar { display: none; }
+    #editorScreen.ed-with-props #editorStage { min-height: 8rem; }
+    #editorScreen.ed-picking #editorProps { height: auto; }
+}
+@media (max-height: 480px) {
+    #editorProps { width: 15rem; }
+    #editorScreen.ed-with-props #editorDock { display: none; }
+    #editorScreen.ed-picking #editorProps { width: 11rem; align-self: flex-start; }
+    .ed-props-body { gap: 0.45rem; padding: 0.4rem; }
+}
+/* Правки по снимкам: шапка игры на узком экране в три строки, режимы боком помещаются целиком */
+@media (max-width: 640px) { #editorScreen { padding-top: 7.5rem; } }
+@media (max-height: 480px) {
+    #editorModes .ed-btn, #editorModes .ed-mode { min-height: 2.2rem; }
+}
+
+/* Редактор: вкладки панели, списки, поиск и кисти */
+.ed-props-head { flex-direction: column-reverse; align-items: stretch; }
+.ed-tabs { display: flex; gap: 0.25rem; overflow-x: auto; padding-bottom: 2px; }
+.ed-tabs .ed-cat { min-height: 2.5rem; padding: 0 0.6rem; }
+.ed-props-head > .ed-btn { align-self: flex-end; min-height: 2.25rem; }
+.ed-title { font-size: 0.85rem; font-weight: 900; color: #f0abfc; }
+.ed-item { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem; border-radius: 0.8rem; background: #0f172a; border: 1px solid #1e293b; font-size: 0.8rem; font-weight: 800; color: #f1f5f9; }
+.ed-item small { color: #94a3b8; font-weight: 600; }
+.ed-item .ed-row .ed-btn { flex: 1 1 4rem; }
+.ed-row .ed-btn { white-space: normal; text-align: center; line-height: 1rem; }
+.ed-layer .ed-btn { font-size: 0.75rem; }
+.ed-stat { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem; color: #cbd5e1; }
+#editorStage .ed-status #editorLayerBadge:empty { display: none; }
+#editorPalette .ed-palette-head { display: flex; align-items: center; gap: 0.3rem; min-width: 0; }
+.ed-brush { min-width: 5.5rem; border-color: #f0abfc; }
+.ed-search { flex-shrink: 0; width: 8rem; min-height: 2.25rem; padding: 0 0.6rem; border-radius: 0.7rem; background: #0f172a; border: 2px solid #334155; color: #fff; font-size: 0.85rem; user-select: text; }
+#editorPalette .ed-cats { min-width: 0; }
+#editorTools { min-height: 4.35rem; }
+@media (max-width: 640px) {
+    .ed-search { width: 6rem; }
+    #editorScreen .ed-name { flex-basis: calc(100% - 15.5rem); }
+    #editorToolbar .ed-panel-btn { order: -1; }
+    #editorToolbar .ed-panel-btn, #editorToolbar .ed-settings-btn { padding: 0 0.45rem; font-size: 0.75rem; }
+    #editorProps { height: 52%; }
+    #editorScreen.ed-picking #editorProps { height: auto; }
+}
+@media (max-height: 480px) {
+    #editorPalette .ed-palette-head { flex-shrink: 0; flex-direction: column; justify-content: space-between; gap: 0.15rem; width: 11.5rem; flex-direction: row; flex-wrap: wrap; align-content: space-between; }
+    #editorPalette .ed-cat-select { width: 100%; min-height: 1.6rem; order: -1; }
+    .ed-brush { min-width: 5.5rem; min-height: 1.6rem; padding: 0 0.4rem; }
+    #editorPalette .ed-search { width: 5.7rem; min-height: 1.6rem; }
+    #editorTools { min-height: 3.35rem; }
+    .ed-props-head { flex-direction: row; align-items: center; padding: 0.25rem; }
+    .ed-props-head .ed-tabs { flex: 1 1 0; min-width: 0; }
+    .ed-props-head > .ed-btn { font-size: 0.7rem; padding: 0 0.4rem; }
+    #editorProps { width: 17rem; }
+    #editorToolbar .ed-btn { padding: 0 0.6rem; }
+}
+
+/* Редактор: текстовые кнопки вместо значков и быстрые действия при строительстве */
+#editorModes .ed-mode { flex-direction: row; justify-content: center; min-height: 3.25rem; font-size: 0.9rem; }
+#editorModes .ed-icon { font-size: 0.72rem; padding: 0 0.15rem; }
+#editorModes .ed-zoom { font-size: 1.35rem; }
+#editorQuick { position: absolute; left: 0.5rem; bottom: 0.5rem; display: flex; gap: 0.3rem; max-width: calc(100% - 11rem); flex-wrap: wrap; }
+#editorQuick.hidden { display: none; }
+@media (max-width: 640px) {
+    #editorModes .ed-mode { min-height: 3rem; font-size: 0.85rem; }
+    #editorQuick { flex-direction: column; align-items: flex-start; }
+}
+@media (max-height: 480px) {
+    #editorModes .ed-mode { justify-content: center; min-height: 2.4rem; font-size: 0.82rem; }
+    #editorModes .ed-icon { font-size: 0.66rem; }
+    #editorModes .ed-zoom { font-size: 1.2rem; }
+}
+/* Редактор: на телефоне стрелки ниже и уже, быстрые действия не закрывают землю */
+#editorQuick { top: 2.2rem; bottom: auto; right: 0.5rem; left: auto; justify-content: flex-end; max-width: calc(100% - 1rem); }
+#editorQuick .ed-btn { min-height: 2.5rem; background: rgba(30, 41, 59, 0.92); }
+#editorQuick .ed-btn.ed-danger { background: #be123c; }
+@media (max-width: 640px) {
+    #editorQuick { flex-direction: row; top: 3.6rem; }
+    #editorDpad { grid-template-columns: repeat(3, 2.75rem); gap: 0.2rem; right: 0.3rem; bottom: 0.3rem; }
+    #editorDpad .ed-btn { width: 2.75rem; min-height: 2.5rem; }
+    #editorDpad .ed-step { grid-column: auto; order: -1; position: absolute; right: calc(100% + 0.2rem); bottom: 0; }
+}
+@media (max-height: 480px) { #editorQuick { top: 2rem; } }
+
+/* Кнопка панелей заметна всегда */
+#editorToolbar .ed-panel-btn { background: #c026d3; border-color: #f5d0fe; color: #fff; }
+#editorToolbar .ed-panel-btn.ed-on { background: #22d3ee; border-color: #fff; color: #020617; }
+
+/* Все шесть разделов магазина видны и на узком телефоне */
+#garageScreen .gg-tabs { flex-wrap: wrap; overflow: visible; }

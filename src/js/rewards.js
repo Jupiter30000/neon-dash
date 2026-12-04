@@ -6,8 +6,8 @@ const MINUTE = 60000;
 
 // gold, silver, orbs — диапазоны [от, до]
 const CHESTS = {
-    silver: { name: 'Малый сундук', cooldown: 3 * MINUTE, gold: [1, 3], silver: [8, 14], orbs: [20, 40] },
-    gold: { name: 'Золотой сундук', cooldown: 15 * MINUTE, gold: [25, 40], silver: [30, 50], orbs: [150, 250] }
+    silver: { name: 'Малый сундук', cooldown: 8 * MINUTE, gold: [1, 3], silver: [8, 14], orbs: [20, 40] },
+    gold: { name: 'Золотой сундук', cooldown: 20 * MINUTE, gold: [25, 40], silver: [30, 50], orbs: [150, 250] }
 };
 
 const PERIOD_REWARDS = {
@@ -33,8 +33,17 @@ function grantReward(r) {
     userStats.orbs += r.orbs || 0;
 }
 
+// «1 сфера», «2 сферы», «5 сфер»
+function plural(n, one, few, many) {
+    const tail = n % 100, last = n % 10;
+    if (tail > 10 && tail < 15) return many;
+    return last === 1 ? one : last > 1 && last < 5 ? few : many;
+}
+const orbWord = n => plural(n, 'сфера', 'сферы', 'сфер');
+const starWord = n => plural(n, 'звезда', 'звезды', 'звёзд');
+
 function rewardText(r) {
-    return [r.gold && `+${r.gold} золота`, r.silver && `+${r.silver} серебра`, r.orbs && `+${r.orbs} сфер`].filter(Boolean).join(', ');
+    return [r.gold && `+${r.gold} золота`, r.silver && `+${r.silver} серебра`, r.orbs && `+${r.orbs} ${orbWord(r.orbs)}`].filter(Boolean).join(', ');
 }
 
 function rewardHtml(r) {
@@ -126,7 +135,7 @@ function recordRunProgress() {
     const orbs = recordProgress(activeLevel, pct);
     saveAllData();
     updateHudCounters();
-    if (orbs) showToast(`Новый рекорд: ${pct}% (+${orbs} сфер)`);
+    if (orbs) showToast(`Новый рекорд: ${pct}% (+${orbs} ${orbWord(orbs)})`);
 }
 
 // ---------- Daily и Weekly ----------
@@ -204,7 +213,7 @@ function completeLevel() {
     if (result.cheated) message = 'Пройдено с читами: награда не начисляется';
     else {
         const parts = [
-            result.stars && `+${result.stars} звёзд`,
+            result.stars && `+${result.stars} ${starWord(result.stars)}`,
             rewardText(result.reward),
             result.newCoins.length && `секретные монеты: +${result.newCoins.length}`,
             result.period && (activeLevel.kind === 'daily' ? 'награда дня получена' : 'награда недели получена')

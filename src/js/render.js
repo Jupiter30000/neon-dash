@@ -39,7 +39,8 @@ function getAvatarSprite(mode, skin, size, pCol, sCol, frame) {
 function drawPlayerAvatar(g, size, mode, skin, pCol, sCol, rotDeg, grav, frame = 0) {
     const sprite = getAvatarSprite(mode, skin, Math.round(size), pCol, sCol, mode === 'spider' ? frame : 0);
     g.save();
-    g.rotate((rotDeg * Math.PI) / 180);
+    // Паук не кувыркается: он всегда стоит на лапах, на потолке — зеркально
+    if (mode !== 'spider') g.rotate((rotDeg * Math.PI) / 180);
     g.scale(1, grav);
     g.drawImage(sprite.img, -sprite.box / 2, -sprite.box / 2, sprite.box, sprite.box);
     g.restore();
@@ -49,13 +50,375 @@ function drawPlayerAvatar(g, size, mode, skin, pCol, sCol, rotDeg, grav, frame =
 const PORTAL_FLASH = {
     cube: '#4ade80', ship: '#f472b6', ball: '#f87171', ufo: '#fbbf24', wave: '#38bdf8', spider: '#c084fc'
 };
-const view = { run: null, time: 0, camOff: 0, zoom: 1, ceil: 0, accent: [34, 211, 238], baseAccent: '', trail: [], fx: [], flash: null, prev: null, coins: new Set(), emit: 0 };
+const view = { edge: 12, stage: null, orbs: new Set(), run: null, time: 0, camOff: 0, zoom: 1, ceil: 0, accent: [34, 211, 238], baseAccent: '', trail: [], fx: [], flash: null, prev: null, coins: new Set(), emit: 0 };
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
 const hexRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 // Округление ограничивает число спрайтов свечения во время плавной смены цвета
 const rgbHex = rgb => '#' + rgb.map(v => Math.min(255, Math.round(v / 12) * 12).toString(16).padStart(2, '0')).join('');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// =========================================================
+// ТРИГГЕРЫ В КАДРЕ
+// Всё, что видно на экране, вычисляется только по положению игрока: чекпоинты, стартпозиция
+// и покадровая перемотка получают ту же картинку без какого-либо накопленного состояния.
+// Частицы эффектов не хранятся — их положения считаются из времени (нет мусора для сборщика).
+// =========================================================
+const CELLS_PER_SECOND = 10.8;
+const APPEAR_NAMES = ['none', 'rise', 'drop', 'fade', 'pop', 'slide', 'spin'];
+const PARALLAX = [1, 0.86, 0.68];
+const PARALLAX_FOCUS = 7;
+const frac = v => v - Math.floor(v);
+const noise = n => frac(Math.sin(n * 127.1 + 31.7) * 43758.5453);
+
+function buildStage(level) {
+    const triggers = new Map();
+    const solid = new Set();
+    for (const o of level.objects) {
+        if (o.type.startsWith('trig_')) {
+            if (!triggers.has(o.type)) triggers.set(o.type, []);
+            triggers.get(o.type).push(o);
+        } else if (o.type.startsWith('block_') && !o.rig && !/_(move|drop|rise)$/.test(o.type)) solid.add(o.x + ',' + o.y);
+    }
+    for (const list of triggers.values()) list.sort((a, b) => a.x - b.x);
+    // Неоновая кромка только на открытых гранях: толща стены темнее и не рябит
+    for (const o of level.objects) {
+        if (!solid.has(o.x + ',' + o.y) || o.rig) { delete o.edges; continue; }
+        o.edges = (solid.has(o.x + ',' + (o.y + 1)) ? 0 : 1) | (solid.has((o.x + 1) + ',' + o.y) ? 0 : 2)
+            | (o.y === 0 || solid.has(o.x + ',' + (o.y - 1)) ? 0 : 4) | (solid.has((o.x - 1) + ',' + o.y) ? 0 : 8);
+    }
+    const layers = [[], [], []];
+    for (const o of level.deco || []) layers[Math.max(0, Math.min(2, o.depth ?? (o.type.startsWith('decor_') ? 1 : 0)))].push(o);
+    for (const list of layers) list.sort((a, b) => a.x - b.x);
+    return { triggers, layers, objects: level.objects.filter(o => !o.type.startsWith('trig_')) };
+}
+
+const stageList = (stage, type) => stage.triggers.get(type) || [];
+
+// Значение, которое триггеры плавно меняют по очереди
+function channel(list, x, initial, target, mix = (a, b, k) => a + (b - a) * k) {
+    let value = initial;
+    for (const t of list) {
+        if (x < t.x) break;
+        value = mix(value, target(t, value), easedProgress(t, x));
+    }
+    return value;
+}
+
+const lastBefore = (list, x) => {
+    let found = null;
+    for (const t of list) { if (t.x > x) break; found = t; }
+    return found;
+};
+
+// Триггеры, чьё действие ещё идёт: fn(триггер, доля пройденного, секунды с пересечения)
+function running(list, x, seconds, fn) {
+    for (const t of list) {
+        if (t.x > x) break;
+        const length = typeof seconds === 'function' ? seconds(t) : seconds;
+        const age = (x - t.x) / CELLS_PER_SECOND;
+        if (age < length) fn(t, length ? age / length : 1, age);
+    }
+}
+
+const mixRgb = (a, b, k) => a.map((v, i) => v + (b[i] - v) * clamp(k, 0, 1));
+// Слой цвета: [r, g, b, насколько он заменяет цвет темы]
+const tintChannel = (list, x) => channel(list, x, [0, 0, 0, 0], (t, from) => {
+    const rgb = hexRgb(HEX6.test(t.color) ? t.color : '#22d3ee');
+    if (!from[3]) from.splice(0, 3, ...rgb);
+    return [...rgb, 1];
+}, mixRgb);
+
+function readStage(stage, x) {
+    const plain = list => list.filter(t => !t.target);
+    const state = {
+        accent: tintChannel(plain(stageList(stage, 'trig_color')), x),
+        bg: tintChannel(stageList(stage, 'trig_bg'), x),
+        ground: tintChannel(stageList(stage, 'trig_ground'), x),
+        camX: channel(stageList(stage, 'trig_camera'), x, 0, t => clamp(t.dx || 0, -6, 6)),
+        camY: channel(stageList(stage, 'trig_camera'), x, 0, t => clamp(t.dy || 0, -5, 5)),
+        lock: channel(stageList(stage, 'trig_static'), x, 0, t => (t.value ?? 1) >= 0.5 ? 1 : 0),
+        lockY: lastBefore(stageList(stage, 'trig_static'), x)?.dy || 0,
+        tilt: channel(stageList(stage, 'trig_tilt'), x, 0, t => clamp(t.value ?? 3, -8, 8)),
+        dark: channel(stageList(stage, 'trig_dark'), x, 0, t => clamp(t.value ?? 0.7, 0, 0.85)),
+        blur: channel(stageList(stage, 'trig_blur'), x, 0, t => clamp(t.value ?? 0.7, 0, 1)),
+        swap: channel(stageList(stage, 'trig_swap'), x, 0, (t, from) => from > 0.5 ? 0 : 1),
+        weather: lastBefore(stageList(stage, 'trig_weather'), x),
+        hidden: (lastBefore(stageList(stage, 'trig_hide'), x)?.value ?? 0) >= 0.5,
+        beat: null, trail: null, flash: null, shake: 0
+    };
+    running(stageList(stage, 'trig_beat'), x, t => t.dur ?? 4, t => { state.beat = t; });
+    running(stageList(stage, 'trig_trail'), x, t => t.dur ?? 3, t => { state.trail = (t.value ?? 1) >= 0.5 ? t : null; });
+    const flashes = stageList(stage, 'trig_flash').concat(plain(stageList(stage, 'trig_pulse'))).sort((a, b) => a.x - b.x);
+    running(flashes, x, t => Math.max(0.15, t.dur ?? 0.5), (t, k) => {
+        const power = (t.value ?? (t.type === 'trig_flash' ? 0.6 : 1)) * (t.type === 'trig_flash' ? 0.5 : 0.24) * (1 - k) * (1 - k);
+        if (power > 0.01 && t.color) state.flash = { color: t.color, a: power };
+    });
+    running(stageList(stage, 'trig_shake'), x, t => t.dur ?? 0.4, (t, k) => { state.shake = Math.max(state.shake, (t.value ?? 9) * 0.55 * (1 - k)); });
+    return state;
+}
+
+// ---------- прорисовка объектов с учётом групп, появления и слоёв ----------
+function appearAt(stage, obj, ahead) {
+    const t = lastBefore(stageList(stage, 'trig_appear'), obj.x);
+    const style = APPEAR_NAMES[Math.round(t?.value ?? 0)] || 'none';
+    if (style === 'none') return null;
+    const k = clamp((view.edge - ahead) / 3.6, 0, 1);
+    return k >= 1 ? null : { style, k };
+}
+
+function drawStageObject(g, stage, obj, sx, sy, cell, playerX) {
+    if (isToggledOff(obj, playerX)) return;
+    const appear = obj.type === 'coin' ? null : appearAt(stage, obj, obj.x - playerX);
+    const rig = obj.rig;
+    if (!appear && !rig) return drawWorldObject(g, obj, sx, sy, cell);
+    g.save();
+    let item = obj;
+    const cx = sx + cell / 2, cy = sy - cell / 2;
+    if (rig) {
+        const shift = groupShift(obj, playerX);
+        if (rig.alpha.length) g.globalAlpha *= clamp(channel(rig.alpha, playerX, 1, t => t.value ?? 0.2), 0, 1);
+        if (rig.spawn.length) {
+            // Только что появившийся по очереди объект «вспыхивает»
+            const born = rig.spawn[rig.spawn.length - 1];
+            const since = playerX - born.x - CELLS_PER_SECOND * (born.dur ?? 1) * obj.order;
+            if (since >= 0 && since < 4) { g.globalAlpha *= since / 4; g.translate(0, (1 - since / 4) * cell); }
+        }
+        if (shift.angle || shift.scale !== 1) {
+            g.translate(cx, cy);
+            g.rotate(shift.angle * Math.PI / 180);
+            g.scale(shift.scale, shift.scale);
+            g.translate(-cx, -cy);
+        }
+        const dye = lastBefore(rig.color, playerX);
+        if (dye?.color) item = { ...obj, color: dye.color, edges: obj.edges };
+        running(rig.pulse, playerX, t => t.dur ?? 1, (t, k) => {
+            const size = cell * 2.6;
+            g.globalCompositeOperation = 'lighter';
+            const keep = g.globalAlpha;
+            g.globalAlpha = keep * (t.value ?? 1) * 0.55 * Math.sin(Math.PI * Math.min(1, k + 0.15));
+            g.drawImage(glowSprite(t.color || '#ffffff'), cx - size / 2, cy - size / 2, size, size);
+            g.globalAlpha = keep;
+            g.globalCompositeOperation = 'source-over';
+        });
+    }
+    if (appear) {
+        const rest = 1 - appear.k;
+        g.globalAlpha *= 0.15 + 0.85 * appear.k;
+        if (appear.style === 'rise') g.translate(0, rest * rest * cell * 3);
+        else if (appear.style === 'drop') g.translate(0, -rest * rest * cell * 3.5);
+        else if (appear.style === 'slide') g.translate(rest * rest * cell * 3, 0);
+        else if (appear.style === 'pop' || appear.style === 'spin') {
+            g.translate(cx, cy);
+            if (appear.style === 'spin') g.rotate(rest * Math.PI);
+            const k = 0.25 + 0.75 * appear.k + Math.sin(appear.k * Math.PI) * 0.18;
+            g.scale(k, k);
+            g.translate(-cx, -cy);
+        }
+    }
+    drawWorldObject(g, item, sx, sy, cell);
+    g.restore();
+}
+
+function drawDecoLayer(g, stage, depth, camCells, groundY, cell, W, playerX) {
+    const list = stage.layers[depth], par = PARALLAX[depth];
+    const from = camCells + PARALLAX_FOCUS - (PARALLAX_FOCUS + 4) / par - 52;
+    const to = camCells + PARALLAX_FOCUS + (W / cell - PARALLAX_FOCUS + 4) / par + 6;
+    let lo = 0, hi = list.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].x < from) lo = mid + 1; else hi = mid; }
+    for (let i = lo; i < list.length && list[i].x <= to; i++) {
+        const o = list[i];
+        const dx = o.rig ? objectOffsetX(o, playerX) : 0, dy = o.rig ? objectOffsetY(o, playerX) : 0;
+        const sx = ((o.x + dx - camCells - PARALLAX_FOCUS) * par + PARALLAX_FOCUS) * cell;
+        const wide = (o.w || 2) * cell + cell * 4;
+        if (sx > W + cell * 4 || sx + wide < -cell * 4) continue;
+        drawStageObject(g, stage, o, sx, groundY - (o.y + dy) * cell, cell, playerX);
+    }
+}
+
+// ---------- эффекты: частицы без состояния ----------
+function drawWorldEffects(g, stage, x, camCells, groundY, cell, W, px, py, time) {
+    if (mhState.noParticles) return;
+    const at = wx => (wx - camCells) * cell;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    // Излучатели: фонтан, вихрь, искры сверху, пузыри
+    running(stageList(stage, 'trig_emitter'), x + 20, t => (t.dur ?? 3) + 4, t => {
+        if (x > t.x + CELLS_PER_SECOND * (t.dur ?? 3)) return;
+        const ex = at(t.x + 0.5), ey = groundY - t.y * cell, kind = Math.round(t.value || 0);
+        if (ex < -cell * 6 || ex > W + cell * 6) return;
+        const sprite = glowSprite(t.color || '#22d3ee');
+        for (let i = 0; i < 26; i++) {
+            const k = frac(time * (0.5 + noise(i) * 0.5) + noise(i + 40));
+            let dx = (noise(i + 7) - 0.5) * 4 * k, dy = k * (4 + noise(i + 3) * 3) - k * k * 4;
+            if (kind === 1) { const a = k * 9 + i; dx = Math.cos(a) * (0.4 + k * 1.8); dy = k * 7; }
+            else if (kind === 2) { dx = (noise(i + 9) - 0.5) * 5; dy = 8 - k * 8; }
+            else if (kind === 3) { dx = Math.sin(time * 2 + i) * 0.7 + (noise(i) - 0.5) * 2; dy = k * 8; }
+            const size = cell * (0.55 - k * 0.4);
+            g.globalAlpha = 0.85 * (1 - k);
+            g.drawImage(sprite, ex + dx * cell - size / 2, ey - dy * cell - size / 2, size, size);
+        }
+        g.globalAlpha = 0.6;
+        g.drawImage(sprite, ex - cell, ey - cell * 0.5, cell * 2, cell);
+    });
+    // Фейерверки
+    running(stageList(stage, 'trig_burst'), x, 1.6, (t, k, age) => {
+        const sprite = glowSprite(t.color || '#facc15');
+        for (let s = 0; s < Math.round(t.value || 3); s++) {
+            const a = age - s * 0.17;
+            if (a < 0 || a > 1) continue;
+            const bx = at(t.x + 5 + s * 2.4 + noise(t.x + s) * 3), by = groundY - (t.y + noise(s + t.x) * 2.5 - 1) * cell;
+            for (let i = 0; i < 22; i++) {
+                const angle = i / 22 * Math.PI * 2 + s, r = (1 - Math.pow(1 - a, 3)) * (2 + noise(i + s) * 1.6) * cell;
+                const size = cell * 0.45 * (1 - a);
+                g.globalAlpha = 1 - a;
+                g.drawImage(sprite, bx + Math.cos(angle) * r - size / 2, by + Math.sin(angle) * r + a * a * cell * 2 - size / 2, size, size);
+            }
+        }
+    });
+    // Ударные волны от игрока
+    running(stageList(stage, 'trig_ring'), x, 0.9, (t, k, age) => {
+        for (let i = 0; i < Math.round(t.value || 2); i++) {
+            const a = age * 1.6 - i * 0.16;
+            if (a <= 0 || a >= 1) continue;
+            g.globalAlpha = (1 - a) * 0.8;
+            g.strokeStyle = t.color || '#ffffff';
+            g.lineWidth = 1 + 5 * (1 - a);
+            g.beginPath();
+            g.arc(px, py, cell * (0.6 + a * 6), 0, Math.PI * 2);
+            g.stroke();
+        }
+    });
+    // Порталы и кольца затягивают частицы
+    for (const o of stage.objects) {
+        if (!o.type.startsWith('portal_') || Math.abs(o.x - camCells - 8) > 22) continue;
+        const sprite = glowSprite(PORTAL_COLORS[o.type] || '#38bdf8'), ox = at(o.x + 0.5), oy = groundY - (o.y + 0.9) * cell;
+        for (let i = 0; i < 12; i++) {
+            const k = frac(time * 0.9 + i / 12), a = i * 2.4 + time * 2, r = (1 - k) * cell * 1.7, size = cell * 0.35 * k + 2;
+            g.globalAlpha = k;
+            g.drawImage(sprite, ox + Math.cos(a) * r * 0.7 - size / 2, oy + Math.sin(a) * r - size / 2, size, size);
+        }
+    }
+    g.restore();
+}
+
+function drawWeather(g, kind, W, H, time, scroll) {
+    if (mhState.noParticles || !kind) return;
+    const wrap = (v, m) => ((v % m) + m) % m;
+    g.save();
+    if (kind === 'fog') {
+        const sprite = glowSprite('#94a3b8');
+        for (let i = 0; i < 7; i++) {
+            g.globalAlpha = 0.11;
+            const w = W * 0.7;
+            g.drawImage(sprite, wrap(noise(i) * W * 2 - scroll * 0.15 - time * (12 + i * 4), W + w) - w, H * (0.35 + noise(i + 3) * 0.45), w, H * 0.3);
+        }
+    } else if (kind === 'rain') {
+        g.strokeStyle = 'rgba(186,230,253,0.5)'; g.lineWidth = 1.3; g.beginPath();
+        for (let i = 0; i < 90; i++) {
+            const y = wrap(noise(i) * H + time * (700 + noise(i + 5) * 400), H), x = wrap(noise(i + 11) * W - scroll * 0.25 - y * 0.25 - time * 120, W);
+            g.moveTo(x, y); g.lineTo(x - 5, y + 18);
+        }
+        g.stroke();
+    } else {
+        const colors = kind === 'embers' ? ['#fb923c', '#fde047'] : kind === 'confetti' ? ['#fde68a', '#a5f3fc', '#fbcfe8', '#bbf7d0'] : kind === 'snow' ? ['#ffffff'] : ['#e0e7ff', '#67e8f9'];
+        const rise = kind === 'embers' ? -1 : 1;
+        for (let i = 0; i < 70; i++) {
+            const speed = kind === 'sparks' ? 140 : 45 + noise(i + 2) * 70;
+            const y = wrap(noise(i) * H + rise * time * speed, H);
+            const x = wrap(noise(i + 17) * W - scroll * 0.2 + Math.sin(time * 1.7 + i) * 16, W);
+            g.fillStyle = colors[i % colors.length];
+            g.globalAlpha = 0.35 + 0.5 * noise(i + 23);
+            const r = 1.5 + noise(i + 31) * (kind === 'confetti' ? 4 : 2.5);
+            if (kind === 'sparks') g.fillRect(x, y, r * 4, 1.5);
+            else if (kind === 'confetti') g.fillRect(x, y, r * 1.6 * Math.abs(Math.sin(time * 3 + i)) + 1, r * 0.8);
+            else g.fillRect(x, y, r * 1.5, r * 1.5);
+        }
+    }
+    g.restore();
+}
+
+// Эффекты поверх мира, в экранных координатах
+function drawScreenEffects(g, stage, state, x, W, H, px, py, cell, time, scroll) {
+    running(stageList(stage, 'trig_particles'), x, t => t.dur ?? 4, t => drawWeather(g, LevelFormat.PARTICLE_KINDS[Math.round(t.value || 0)], W, H, time, scroll));
+    drawWeather(g, [null, 'rain', 'snow', 'embers', 'fog'][Math.round(state.weather?.value || 0)], W, H, time, scroll);
+    if (!mhState.noFlash) running(stageList(stage, 'trig_lasers'), x, t => t.dur ?? 3, (t, k) => {
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        g.strokeStyle = t.color || '#f472b6';
+        const count = Math.round(t.value || 4), fade = Math.min(1, k * 6, (1 - k) * 6);
+        for (let i = 0; i < count; i++) {
+            const base = W * (i + 0.5) / count, swing = Math.sin(time * (0.9 + noise(i) * 0.8) + i * 2) * W * 0.28;
+            for (const [width, a] of [[9, 0.07], [2, 0.28]]) {
+                g.globalAlpha = a * fade; g.lineWidth = width;
+                g.beginPath(); g.moveTo(base, -10); g.lineTo(base + swing, H * 0.8); g.stroke();
+            }
+        }
+        g.restore();
+    });
+    // Скоростные штрихи: триггер размытия или самые высокие скорости
+    const rush = Math.max(state.blur, player.speedMult >= 1.5 || dashActive ? 0.35 : 0);
+    if (rush > 0.02 && !mhState.noParticles) {
+        g.save();
+        g.fillStyle = '#e0f2fe';
+        for (let i = 0; i < 34 * rush; i++) {
+            const speed = W * (1.6 + noise(i + 1) * 1.8), len = 40 + noise(i + 8) * 190 * rush;
+            const lx = W - (((time * speed + noise(i) * (W + len)) % (W + len)));
+            g.globalAlpha = 0.05 + 0.13 * noise(i + 4);
+            g.fillRect(lx, noise(i + 13) * H, len, 1.5 + noise(i + 2) * 1.5);
+        }
+        if (state.blur > 0.05) {
+            g.globalAlpha = state.blur * 0.16;
+            g.globalCompositeOperation = 'lighter';
+            g.drawImage(g.canvas, -cell * 0.35 * state.blur, 0, W, H);
+        }
+        g.restore();
+    }
+    if (state.dark > 0.01) {
+        // Темнота с прожектором: ближайшие препятствия всегда освещены
+        const r = Math.max(cell * 13, W * 0.55);
+        const grad = g.createRadialGradient(px + cell * 4.5, py, cell * 4, px + cell * 4.5, py, r);
+        grad.addColorStop(0, 'rgba(1,2,8,0)');
+        grad.addColorStop(0.55, `rgba(1,2,8,${state.dark * 0.55})`);
+        grad.addColorStop(1, `rgba(1,2,8,${state.dark})`);
+        g.fillStyle = grad;
+        g.fillRect(0, 0, W, H);
+    }
+    if (state.flash && !mhState.noFlash) {
+        g.globalAlpha = state.flash.a;
+        g.fillStyle = state.flash.color;
+        g.fillRect(0, 0, W, H);
+        g.globalAlpha = 1;
+    }
+    running(stageList(stage, 'trig_counter'), x, t => t.dur ?? 1.5, (t, k) => {
+        const from = Math.round(t.value || 3), left = Math.max(1, Math.ceil(from * (1 - k))), beat = 1 - frac(from * (1 - k));
+        g.save();
+        g.globalAlpha = 0.75 * Math.min(1, (1 - k) * 4);
+        g.font = `900 ${Math.round(cell * (1.7 + 0.7 * (1 - beat)))}px Orbitron, sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.shadowColor = t.color || '#facc15';
+        g.shadowBlur = 24;
+        g.fillStyle = '#ffffff';
+        g.fillText(String(left), W / 2, H * 0.3);
+        g.restore();
+    });
+}
+
+let vignette = null;
+function drawVignette(g, W, H) {
+    const key = `${W}x${H}`;
+    if (vignette?.key !== key) {
+        const [canvas, v] = sceneCanvas(W, H, 0.5);
+        const grad = v.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.42, W / 2, H * 0.5, Math.max(W, H) * 0.72);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, 'rgba(0,0,6,0.5)');
+        v.fillStyle = grad;
+        v.fillRect(0, 0, W, H);
+        vignette = { key, canvas };
+    }
+    g.drawImage(vignette.canvas, 0, 0, W, H);
+}
 
 function beatPulse(t, bpm) {
     const beat = Math.max(0, t) * bpm / 60;
@@ -93,6 +456,8 @@ function resetRun() {
     view.zoom = 1;
     view.ceil = 0;
     view.coins = new Set();
+    view.orbs = new Set();
+    view.stage = buildStage(activeLevel);
 }
 
 // Замечает события по изменению состояния игрока: прыжок, приземление, портал, телепорт паука
@@ -291,6 +656,53 @@ function renderScene(timeSec, alpha = 1) {
     }
 }
 
+// Мягкие отражения низких объектов в полированной кромке дороги
+function drawReflections(g, stage, camCells, groundY, cell, W, playerX) {
+    if (mhState.noBackground) return;
+    g.save();
+    g.beginPath();
+    g.rect(-cell, groundY + 2, W + cell * 2, cell * 2.2);
+    g.clip();
+    g.translate(0, groundY * 2 + 3);
+    g.scale(1, -1);
+    g.globalAlpha = 0.16;
+    for (const o of stage.objects) {
+        if (o.y > 1 || o.rig || o.x < camCells - 2 || o.x > camCells + W / cell + 2 || !/^(block_|spike|saw|orb_|pad_|portal_)/.test(o.type)) continue;
+        drawWorldObject(g, o, (o.x - camCells) * cell, groundY - (o.y + objectOffsetY(o, playerX)) * cell, cell);
+    }
+    g.restore();
+}
+
+// Игрок светится: ореол, тень и блик на дороге
+function drawPlayerLight(g, px, py, groundY, cell, height, pulse) {
+    const near = clamp(1 - height / 5, 0, 1);
+    g.save();
+    if (near > 0) {
+        g.fillStyle = `rgba(0,0,0,${0.4 * near})`;
+        g.beginPath();
+        g.ellipse(px, groundY + 3, cell * 0.5 * (0.6 + 0.4 * near), cell * 0.1, 0, 0, Math.PI * 2);
+        g.fill();
+    }
+    g.globalCompositeOperation = 'lighter';
+    const sprite = glowSprite(userStats.primaryColor);
+    g.globalAlpha = 0.2 + 0.1 * pulse;
+    g.drawImage(sprite, px - cell * 1.5, py - cell * 1.5, cell * 3, cell * 3);
+    g.globalAlpha = 0.35 * near;
+    g.drawImage(sprite, px - cell * 1.8, groundY - cell * 0.15, cell * 3.6, cell * 0.8);
+    g.restore();
+}
+
+function drawForcedTrail(g, color, camCells, groundY, cell, px, py) {
+    const pts = view.trail.slice(-60).map(t => [(t.x - camCells) * cell, groundY - t.y * cell]);
+    if (!pts.length) return;
+    pts.push([px, py]);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.lineJoin = 'round';
+    for (const [w, a] of [[0.7, 0.18], [0.34, 0.4], [0.1, 0.8]]) strokeTrail(g, pts, color, cell * w, a);
+    g.restore();
+}
+
 function renderLevel(W, H, cell, groundY, alpha, dt) {
     if (view.run !== player) resetRun();
     const scene = getScene(themeForLevel(activeLevel), W, H, cell, groundY);
@@ -304,13 +716,15 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
     watchPlayer(drawX, drawY, dt);
     updateFx(dt);
 
+    const stage = view.stage;
+    const state = readStage(stage, drawX);
     const t = player.t || player.x / 10.8;
-    const pulse = player.dead ? 0 : beatPulse(t, activeLevel.bpm || 138) * (mhState.noFlash ? 0.2 : 1);
+    const pulse = player.dead ? 0 : Math.min(1.6, beatPulse(t, activeLevel.bpm || 138) * (mhState.noFlash ? 0.2 : state.beat ? 1.5 : 1));
 
     // Цвет неона плавно перетекает: тема уровня, а после триггера — его цвет
-    const triggered = neonAccent !== view.baseAccent && HEX6.test(neonAccent);
-    const target = hexRgb(triggered ? neonAccent : levelAccent());
-    const ease = 1 - Math.exp(-dt * 3.5);
+    const triggered = state.accent[3] > 0.01;
+    const target = triggered ? mixRgb(hexRgb(levelAccent()), state.accent, state.accent[3]) : hexRgb(levelAccent());
+    const ease = 1 - Math.exp(-dt * 12);
     view.accent = view.accent.map((v, i) => v + (target[i] - v) * ease);
     const accent = rgbHex(view.accent);
 
@@ -323,8 +737,14 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
     const screenY = groundY - (drawY + 0.5) * cell + camTarget;
     if (screenY < topSafe) camTarget += topSafe - screenY;
     camTarget = clamp(camTarget, -cell * 0.6, H * 0.34);
+    // «Неподвижная камера» держит заданную высоту, смещение камеры добавляется поверх
+    camTarget += (state.lockY * cell - camTarget) * state.lock;
+    camTarget += state.camY * cell;
+    const reach = player.speedMult >= 1.5 ? 0.95 : 1; // на высоких скоростях видно чуть дальше
     view.camOff += (camTarget - view.camOff) * (1 - Math.exp(-dt * 5));
-    view.zoom += (camZoom - view.zoom) * (1 - Math.exp(-dt * 4));
+    // Игрок не должен уйти за край, как бы ни настроили камеру триггерами
+    view.camOff = clamp(view.camOff, topSafe * 0.6 - (groundY - (drawY + 0.5) * cell), H - cell * 1.5 - (groundY - (drawY + 0.5) * cell));
+    view.zoom += (camZoom * reach - view.zoom) * (1 - Math.exp(-dt * 4));
     view.ceil += ((flying ? 1 : 0) - view.ceil) * (1 - Math.exp(-dt * 6));
 
     const progress = clamp(drawX / activeLevel.length, 0, 1);
@@ -334,37 +754,82 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
         noSnow: mhState.noSnow, noBackground: mhState.noBackground, noFlash: mhState.noFlash
     };
     drawBackdrop(ctx, scene, backdrop);
+    // Небо и грунт перекрашиваются триггерами; «обмен» меняет цвета местами
+    const sky = state.swap > 0.5 ? state.ground : state.bg, soil = state.swap > 0.5 ? state.bg : state.ground;
+    if (sky[3] > 0.01 && !mhState.noBackground) {
+        const rgb = sky.slice(0, 3).map(Math.round).join(',');
+        ctx.globalAlpha = sky[3];
+        ctx.fillStyle = `rgba(${rgb},0.4)`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'lighter';
+        const glow = ctx.createLinearGradient(0, H * 0.2, 0, groundY + view.camOff);
+        glow.addColorStop(0, `rgba(${rgb},0)`);
+        glow.addColorStop(1, `rgba(${rgb},${0.55 + 0.25 * pulse})`);
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, H * 0.2, W, Math.max(0, groundY + view.camOff - H * 0.2));
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+    }
     drawAmbient(ctx, scene, backdrop);
+    if (state.beat && !mhState.noFlash && !mhState.noBackground) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.07 + 0.13 * pulse;
+        for (let i = 0; i < 4; i++) ctx.drawImage(glowSprite(state.beat.color || accent), (i + 0.2) * W / 4 - ((drawX * 6) % (W / 4)), -H * 0.1, W * 0.12, groundY + view.camOff);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+    }
 
     ctx.save();
-    if (camShake > 0.2 && !mhState.noShake) ctx.translate((Math.random() - 0.5) * camShake, (Math.random() - 0.5) * camShake);
-    ctx.translate(0, view.camOff);
+    const shake = Math.max(camShake, state.shake);
+    if (shake > 0.2 && !mhState.noShake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    ctx.translate(-state.camX * cell, view.camOff);
+    if (Math.abs(state.tilt) > 0.02 && !mhState.noShake) {
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(state.tilt * Math.PI / 180);
+        ctx.translate(-W / 2, -H / 2);
+    }
     if (Math.abs(view.zoom - 1) > 0.001) {
         ctx.translate(W * 0.25, groundY);
         ctx.scale(view.zoom, view.zoom);
         ctx.translate(-W * 0.25, -groundY);
     }
 
-    const strip = { W, camPx: viewCamX * cell, accent, pulse, margin: 140 };
+    const strip = { W, camPx: viewCamX * cell, accent, pulse, margin: 380 };
+    // Объекты уровня берут общий neonAccent: на время отрисовки подставляем плавный цвет
+    const realAccent = neonAccent;
+    neonAccent = accent;
+    // Правый край видимости: туда триггеры «появления» подводят объекты
+    view.edge = W / cell - 5;
+    if (!mhState.noBackground) drawDecoLayer(ctx, stage, 2, viewCamX, groundY, cell, W, drawX);
+    drawDecoLayer(ctx, stage, 1, viewCamX, groundY, cell, W, drawX);
     drawGroundStrip(ctx, scene, { ...strip, groundY });
+    if (soil[3] > 0.01) {
+        const rgb = soil.slice(0, 3).map(Math.round).join(',');
+        const grad = ctx.createLinearGradient(0, groundY, 0, groundY + cell * 4);
+        grad.addColorStop(0, `rgba(${rgb},${0.75 * soil[3]})`);
+        grad.addColorStop(1, `rgba(${rgb},${0.3 * soil[3]})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(-380, groundY + 2, W + 760, H);
+    }
     if (view.ceil > 0.02) {
         ctx.globalAlpha = Math.min(1, view.ceil * 1.2);
         drawCeilingStrip(ctx, scene, { ...strip, ceilY: groundY - 9 * cell - (1 - view.ceil) * cell * 3 });
         ctx.globalAlpha = 1;
     }
 
-    // Объекты уровня берут общий neonAccent: на время отрисовки подставляем плавный цвет
-    const realAccent = neonAccent;
-    neonAccent = accent;
+    drawReflections(ctx, stage, viewCamX, groundY, cell, W, drawX);
+    drawDecoLayer(ctx, stage, 0, viewCamX, groundY, cell, W, drawX);
     if (objectsDrawCoins === null) objectsDrawCoins = /coin/.test(String(drawWorldObject));
-    const minVisX = viewCamX - 5;
-    const maxVisX = viewCamX + W / cell + 5;
-    for (const obj of activeLevel.objects) {
-        if (obj.x < minVisX || obj.x > maxVisX) continue;
-        const sx = (obj.x - viewCamX) * cell;
+    const minVisX = viewCamX - 12;
+    const maxVisX = viewCamX + W / cell + 12;
+    for (const obj of stage.objects) {
+        const moved = obj.dyn || obj.type === 'saw_orbit';
+        if (!moved && (obj.x < minVisX || obj.x > maxVisX)) continue;
         // Движущиеся объекты рисуются там же, где их видит физика
-        const offset = typeof objectOffsetY === 'function' ? objectOffsetY(obj, drawX) : 0;
-        const sy = groundY - (obj.y + offset) * cell;
+        const ox = obj.x + objectOffsetX(obj, drawX);
+        if (ox < minVisX || ox > maxVisX) continue;
+        const sx = (ox - viewCamX) * cell;
+        const sy = groundY - (obj.y + objectOffsetY(obj, drawX)) * cell;
         if (obj.type === 'coin') {
             if (obj.used) {
                 if (!view.coins.has(obj)) {
@@ -377,10 +842,21 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
                 drawCoinFallback(ctx, sx, sy, cell, sceneClock);
                 continue;
             }
+        } else if (obj.type.startsWith('orb_')) {
+            // Сработавший орб разлетается кольцом и искрами
+            if (!obj.used) view.orbs.delete(obj);
+            else if (!view.orbs.has(obj)) {
+                view.orbs.add(obj);
+                const color = ORB_COLORS[obj.type] || '#facc15';
+                addFx({ kind: 'ring', x: ox + 0.5, y: obj.y + 0.5, life: 0.35, color, size: 1.9 });
+                burst(ox + 0.5, obj.y + 0.5, 12, color, 11, 8);
+            }
         }
-        drawWorldObject(ctx, obj, sx, sy, cell);
+        drawStageObject(ctx, stage, obj, sx, sy, cell, drawX);
     }
     neonAccent = realAccent;
+    const heroX = (drawX - viewCamX + 0.5) * cell, heroY = groundY - (drawY + 0.5) * cell;
+    drawWorldEffects(ctx, stage, drawX, viewCamX, groundY, cell, W, heroX, heroY, sceneClock);
 
     // Траектория AI Бота
     if (mhState.botEnabled && mhState.botTrajectory.length > 1) {
@@ -396,10 +872,12 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
         ctx.stroke();
     }
 
-    if (!player.dead) {
-        const px = (drawX - viewCamX + 0.5) * cell;
-        const py = groundY - (drawY + 0.5) * cell;
+    if (!player.dead && !state.hidden) {
+        const px = heroX;
+        const py = heroY;
         const skin = selectedSkinFor(player.mode);
+        drawPlayerLight(ctx, px, py, groundY, cell, drawY, pulse);
+        if (state.trail && !mhState.noParticles) drawForcedTrail(ctx, state.trail.color || userStats.primaryColor, viewCamX, groundY, cell, px, py);
         drawTrail(ctx, px, py, viewCamX, groundY, cell, skin);
         // Мини-режим: иконка меньше и прижата к опоре
         const scale = player.mini ? 0.62 : 1;
@@ -412,7 +890,8 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
         drawPlayerAvatar(ctx, cell * 0.92, player.mode, skin, userStats.primaryColor, userStats.secondaryColor, player.rot, player.grav, frame);
         ctx.restore();
 
-        if (mhState.showHitboxes) {
+        // Если подключён оверлей Mega Hack, хитбокс игрока рисует он
+        if (mhState.showHitboxes && typeof drawHackOverlay !== 'function') {
             ctx.strokeStyle = '#ef4444';
             ctx.lineWidth = 2;
             ctx.strokeRect(px - cell * 0.42 * scale, seat - cell * 0.42 * scale, cell * 0.84 * scale, cell * 0.84 * scale);
@@ -449,6 +928,8 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
 
     if (typeof drawHackOverlay === 'function') drawHackOverlay(ctx, { camX: viewCamX, groundY, cell, W, H, drawX, drawY });
     ctx.restore();
+    drawVignette(ctx, W, H);
+    drawScreenEffects(ctx, stage, state, drawX, W, H, heroX, heroY + view.camOff, cell, sceneClock, drawX * cell);
 }
 
 // Меню: куб бежит по неоновой дороге и перепрыгивает шипы в такт

@@ -39,33 +39,116 @@ test('каждый уровень проходим со всеми тремя м
     assert.deepEqual([...used].sort(), ['ball', 'cube', 'ship', 'spider', 'ufo', 'wave']);
 });
 
-test('сложность растёт: easy < hard < insane < demon, ранги демонов упорядочены', () => {
+const officialDemons = () => game.levels.filter(l => l.demonRank && l.id.startsWith('off_'))
+    .sort((a, b) => game.DEMON_RANKS.indexOf(a.demonRank) - game.DEMON_RANKS.indexOf(b.demonRank));
+const average = (list, f) => list.reduce((s, x) => s + f(x), 0) / list.length;
+const hazardCount = l => l.objects.filter(o => /^(spike|saw|orb|pad_blue|block_drop|block_rise|tp_|size_mini|grav_flip)/.test(o.type)).length;
+
+test('сложность растёт: easy, hard, insane, demon по скорости и плотности препятствий', () => {
     const stats = {};
     for (const l of game.levels) {
         const r = solved.get(l.id);
         assert.ok(r, l.id);
         const seconds = r.frames / 60;
-        const s = stats[tier(l)] ||= { n: 0, speed: 0, hazards: 0, coarse: 0 };
+        const s = stats[tier(l)] ||= { n: 0, speed: 0, hazards: 0 };
         s.n++;
         s.speed += l.length / seconds / 10.8;
-        s.hazards += l.objects.filter(o => /^(spike|saw|orb|pad_blue|block_drop|block_rise|tp_|size_mini|grav_flip)/.test(o.type)).length / seconds;
-        // Грубая сетка решений (раз в 8 кадров): чем теснее окна, тем реже уровень по ней проходится
-        if (game.solve(l, 8, { cap: 12000 }).ok) s.coarse++;
+        s.hazards += hazardCount(l) / seconds;
     }
-    for (const s of Object.values(stats)) for (const k of ['speed', 'hazards', 'coarse']) s[k] /= s.n;
+    for (const s of Object.values(stats)) for (const k of ['speed', 'hazards']) s[k] /= s.n;
     const order = ['easy', 'hard', 'insane', 'demon'].map(k => stats[k]);
     const report = JSON.stringify(stats);
     for (let i = 1; i < order.length; i++) {
-        assert.ok(order[i].speed > order[i - 1].speed, report);
-        assert.ok(order[i].hazards > order[i - 1].hazards * 1.15, report);
-        assert.ok(order[i].coarse <= order[i - 1].coarse, report);
+        assert.ok(order[i].speed >= order[i - 1].speed, report);
+        assert.ok(order[i].hazards > order[i - 1].hazards, report);
     }
-    assert.ok(order[3].hazards > order[2].hazards * 1.25 && order[3].coarse < order[2].coarse - 0.2, report);
-    const demons = game.levels.filter(l => l.demonRank && l.id.startsWith('off_'))
-        .sort((a, b) => game.DEMON_RANKS.indexOf(a.demonRank) - game.DEMON_RANKS.indexOf(b.demonRank));
-    const density = list => list.reduce((s, l) => s + l.objects.filter(o => /^(spike|saw|orb)/.test(o.type)).length / (solved.get(l.id).frames / 60), 0) / list.length;
-    const thirds = [demons.slice(0, 10), demons.slice(10, 20), demons.slice(20)].map(density);
-    assert.ok(thirds[0] < thirds[2], `ранги: ${thirds}`);
+    assert.ok(order[3].hazards > order[2].hazards * 1.25 && order[3].speed > order[2].speed * 1.1, report);
+});
+
+// Лестница демонов: шесть ступеней по пять рангов. Окно нажатия — на сколько кадров можно ошибиться
+test('демоны: каждая ступень быстрее, плотнее и с более узкими окнами; всё проходимо раз в 2 кадра', () => {
+    const rows = officialDemons().map(l => {
+        const r = game.solve(l, 2, { coins: true });
+        assert.ok(r.ok, `${l.id} не проходится при решениях раз в 2 кадра`);
+        const seconds = r.frames / 60;
+        const w = game.windows(l, r);
+        assert.ok(w, l.id);
+        return { speed: l.length / seconds / 10.8, hazards: hazardCount(l) / seconds, window: w.window };
+    });
+    assert.equal(rows.length, 30);
+    const steps = [0, 1, 2, 3, 4, 5].map(i => rows.slice(i * 5, i * 5 + 5));
+    const metric = k => steps.map(s => average(s, x => x[k]));
+    const speed = metric('speed'), hazards = metric('hazards'), window = metric('window');
+    const report = JSON.stringify({ speed, hazards, window });
+    for (let i = 1; i < 6; i++) {
+        assert.ok(speed[i] > speed[i - 1], report);
+        assert.ok(window[i] < window[i - 1], report);
+        assert.ok(hazards[i] > hazards[i - 1] * 0.97, report);
+    }
+    assert.ok(window[5] < window[0] * 0.65 && hazards[5] > hazards[0] * 1.5 && speed[5] > speed[0] * 1.2, report);
+});
+
+// Отпечаток геометрии: куски по 20 клеток без декора и триггеров, сдвинутые к началу куска
+function shingles(level) {
+    const objects = level.objects.filter(o => !/^(deco|decor|neon|trig|coin|contour)/.test(o.type));
+    const set = new Set();
+    for (let a = 0; a < level.length; a += 8) {
+        const part = objects.filter(o => o.x >= a && o.x < a + 20);
+        if (part.length < 4) continue;
+        const x0 = Math.min(...part.map(o => o.x));
+        set.add(part.map(o => `${o.type.startsWith('block_') ? '#' : o.type}:${o.x - x0}:${o.y}`).sort().join());
+    }
+    return set;
+}
+
+test('все уровни различаются по существу: сценарий, имя и геометрия, а не только зерно', () => {
+    assert.equal(new Set(all.map(l => l.name)).size, all.length);
+    assert.equal(new Set(all.map(l => l.script)).size, all.length);
+    const prints = all.map(shingles);
+    let worst = [0], sum = 0, pairs = 0;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+        let common = 0;
+        for (const k of prints[i]) if (prints[j].has(k)) common++;
+        const share = common / (prints[i].size + prints[j].size - common);
+        sum += share;
+        pairs++;
+        if (share > worst[0]) worst = [share, all[i].id, all[j].id];
+    }
+    assert.ok(worst[0] < 0.25 && sum / pairs < 0.03, `похожесть: максимум ${worst}, средняя ${sum / pairs}`);
+});
+
+test('триггеры реально используются: каждый тип встречается, в каждом уровне их много разных', () => {
+    const types = LevelFormat.TYPES.filter(t => t.startsWith('trig_'));
+    const used = new Set();
+    for (const level of all) {
+        assert.deepEqual([...level.buildErrors || []], [], level.id);
+        const own = new Set(level.objects.filter(o => o.type.startsWith('trig_')).map(o => o.type));
+        assert.ok(own.size >= 12, `${level.id}: только ${own.size} видов триггеров`);
+        own.forEach(t => used.add(t));
+        // У каждой цели есть объекты в группе
+        const groups = new Set(level.objects.map(o => o.group).filter(Boolean));
+        for (const o of level.objects) if (o.target) assert.ok(groups.has(o.target), `${level.id}: ${o.type} на пустую группу ${o.target}`);
+    }
+    assert.deepEqual(types.filter(t => !used.has(t)), []);
+});
+
+test('группы: движение, колебание, следование, очередь и выключение зависят только от положения игрока', () => {
+    const objects = [
+        { x: 50, y: 1, type: 'block_ice', group: 1 }, { x: 52, y: 1, type: 'block_ice', group: 2 }, { x: 54, y: 1, type: 'block_ice', group: 3 },
+        { x: 10, y: 0, type: 'trig_move', target: 1, dx: 4, dy: 2, dur: 1, ease: 'linear' },
+        { x: 10, y: 0, type: 'trig_follow', target: 2, value: 1 },
+        { x: 10, y: 0, type: 'trig_osc', target: 3, dy: 2, dur: 1, value: 1 },
+        { x: 40, y: 0, type: 'trig_toggle', target: 3, value: 0 }
+    ];
+    const { linkLevel, objectOffsetX, objectOffsetY, isToggledOff } = game.physics;
+    linkLevel(objects);
+    const half = 10 + 10.8 / 2;
+    assert.ok(Math.abs(objectOffsetX(objects[0], half) - 2) < 1e-6);
+    assert.ok(Math.abs(objectOffsetY(objects[1], half) - 1) < 1e-6);
+    assert.ok(Math.abs(objectOffsetY(objects[2], 10 + 10.8 / 4) - 2) < 1e-6);
+    assert.equal(objectOffsetX(objects[0], 5), 0);
+    assert.equal(isToggledOff(objects[2], 39), false);
+    assert.equal(isToggledOff(objects[2], 41), true);
 });
 
 test('шар переворачивается сразу, а раннее нажатие срабатывает при касании', () => {

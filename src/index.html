@@ -43,10 +43,10 @@
         <div class="flex items-center gap-2 pointer-events-auto">
             <button id="musicBtn" data-click="toggleMusic" title="Музыка (M)" aria-label="Музыка" class="neon-btn px-3 py-1.5 rounded-2xl bg-slate-900/90 border border-cyan-400/40 text-xs font-bold shadow-lg"><span data-icon="sound"></span></button>
             <button title="Mega Hack (Tab)" id="mhButton" data-click="toggleMegaHack" class="neon-btn px-3 py-1.5 rounded-2xl bg-gradient-to-r from-rose-600/90 to-fuchsia-600/90 border border-rose-300/40 text-xs font-black tracking-wide shadow-lg">
-                <span data-icon="bolt"></span> MH v18
+                MH v18
             </button>
             <button id="hudBackBtn" data-click="exitLevel" class="hidden neon-btn px-3 py-1.5 rounded-2xl bg-slate-800/95 border border-slate-600 text-xs font-bold hover:bg-slate-700 shadow-lg">
-                <span data-icon="home"></span> Меню
+                Меню
             </button>
         </div>
     </div>
@@ -60,7 +60,7 @@
             <span id="playingLevelTitle">1. Winter Dash</span>
             <span id="playingProgressText">0% • 0:00 / 1:12</span>
             <button data-click="pauseGame" aria-label="Пауза" class="pointer-events-auto px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-600 text-cyan-300 hover:bg-slate-800"><span data-icon="pause"></span></button>
-            <button data-click="restartCurrentLevel" class="pointer-events-auto px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-600 text-amber-300 hover:bg-slate-800"><span data-icon="restart"></span> R</button>
+            <button data-click="restartCurrentLevel" class="pointer-events-auto px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-600 text-amber-300 hover:bg-slate-800">Заново (R)</button>
         </div>
         <div id="playingCoins" class="flex gap-1 text-lg drop-shadow" aria-label="Секретные монеты"></div>
     </div>
@@ -69,7 +69,7 @@
     <div id="mainMenu" class="ui-layer flex flex-col items-center p-4 pt-16 overflow-y-auto">
         <div class="ui-interactive flex flex-col items-center text-center max-w-2xl w-full my-auto">
             <div class="mb-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-xs font-extrabold tracking-widest uppercase">
-                <span data-icon="snow"></span> Winter & Neona Edition • 60 FPS Physics
+                Winter & Neona Edition • 60 FPS Physics
             </div>
             <h1 class="font-display text-4xl sm:text-6xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 drop-shadow-[0_0_25px_rgba(34,211,238,0.55)] mb-8">
                 NEON DASH 2.2
@@ -78,34 +78,31 @@
             <!-- ЦЕНТРАЛЬНЫЕ КНОПКИ КАК В GD -->
             <div class="flex items-center justify-center gap-6 sm:gap-10 mb-8">
                 <button data-click="openGarageScreen" class="neon-btn w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-br from-cyan-500 to-blue-700 border-2 border-cyan-200/70 flex flex-col items-center justify-center shadow-2xl">
-                    <span class="text-3xl sm:text-4xl mb-1" data-icon="palette"></span>
-                    <span class="font-display text-xs sm:text-sm font-black">ГАРАЖ</span>
+                    <span class="font-display text-sm sm:text-base font-black">ГАРАЖ</span>
                 </button>
 
                 <button data-click="openLevelsScreen" class="neon-btn play-orb-pulse w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-gradient-to-br from-emerald-400 via-cyan-500 to-fuchsia-600 border-4 border-white/80 flex flex-col items-center justify-center shadow-2xl">
-                    <span class="text-5xl sm:text-6xl ml-1.5" data-icon="play"></span>
-                    <span class="font-display text-xs font-black tracking-wider mt-0.5">ИГРАТЬ</span>
+                    <span class="font-display text-xl sm:text-2xl font-black tracking-wider">ИГРАТЬ</span>
                 </button>
 
                 <button data-click="openCreativeHub" class="neon-btn w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-gradient-to-br from-lime-400 to-emerald-600 border-2 border-lime-200/80 flex flex-col items-center justify-center shadow-2xl text-slate-950">
-                    <span class="text-4xl sm:text-5xl leading-none mb-1" data-icon="arrow"></span>
-                    <span class="font-display text-xs sm:text-sm font-black">МЕНЮ GD</span>
+                    <span class="font-display text-sm sm:text-base font-black">МЕНЮ GD</span>
                 </button>
             </div>
 
             <!-- НИЖНИЙ РЯД МЕНЮ -->
             <div class="flex flex-wrap items-center justify-center gap-3">
                 <button data-click="startRhythmLevel" class="neon-btn px-5 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-slate-950 font-black text-sm shadow-lg">
-                    <span data-icon="note"></span> Ритм-уровень
+                    Ритм-уровень
                 </button>
                 <button data-click="openChestsModal" class="neon-btn px-5 py-2.5 rounded-2xl bg-slate-900/90 border border-amber-400/50 text-amber-300 font-bold text-sm shadow-lg">
-                    <span data-icon="chest"></span> Сундуки <span id="chestMenuStatus" class="ml-1 text-[11px] text-cyan-300 tabular-nums"></span>
+                    Сундуки <span id="chestMenuStatus" class="ml-1 text-[11px] text-cyan-300 tabular-nums"></span>
                 </button>
                 <button data-click="playDailyOrWeekly" data-args="daily" class="neon-btn px-5 py-2.5 rounded-2xl bg-slate-900/90 border border-lime-400/50 text-lime-300 font-bold text-sm shadow-lg">
-                    <span data-icon="calendar"></span> Daily / Weekly
+                    Daily / Weekly
                 </button>
                 <button data-click="openTriggerGuideModal" class="neon-btn px-5 py-2.5 rounded-2xl bg-slate-900/90 border border-fuchsia-400/50 text-fuchsia-300 font-bold text-sm shadow-lg">
-                    <span data-icon="book"></span> Справка Триггеров 2.2
+                    Справка Триггеров 2.2
                 </button>
             </div>
         </div>
@@ -123,18 +120,18 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <input id="officialSearchInput" data-input="renderOfficialLevels" type="text" placeholder="Поиск уровня..." class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400">
                     <button data-click="openDemonFilterModal" class="neon-btn px-3 py-1.5 rounded-xl bg-rose-950/80 border border-rose-500/50 text-xs font-bold text-rose-200">
-                        <span data-icon="flame"></span> Demon Filter
+                        Demon Filter
                     </button>
                 </div>
             </div>
 
             <!-- ВКЛАДКИ -->
             <div class="flex flex-wrap gap-2 mb-4">
-                <button data-click="setOfficialTab" data-args="xmas" id="tab-xmas" class="px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-xs font-bold"><span data-icon="snow"></span> Новый Год (5)</button>
+                <button data-click="setOfficialTab" data-args="xmas" id="tab-xmas" class="px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-xs font-bold">Новый Год (5)</button>
                 <button data-click="setOfficialTab" data-args="all" id="tab-all" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Все (155)</button>
                 <button data-click="setOfficialTab" data-args="easy" id="tab-easy" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Easy / Normal</button>
                 <button data-click="setOfficialTab" data-args="hard" id="tab-hard" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Hard / Insane</button>
-                <button data-click="setOfficialTab" data-args="demon" id="tab-demon" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"><span data-icon="flame"></span> Demons</button>
+                <button data-click="setOfficialTab" data-args="demon" id="tab-demon" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Demons</button>
             </div>
 
             <div id="officialLevelsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 overflow-y-auto custom-scroll pr-1"></div>
@@ -204,47 +201,35 @@
             <div class="flex items-center justify-between">
                 <h2 class="font-display text-2xl font-black text-lime-300">МЕНЮ GD • CREATOR HUB</h2>
                 <button data-click="openEditorScreen" class="neon-btn px-4 py-2 rounded-xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-black text-xs">
-                    <span data-icon="tools"></span> Открыть Редактор 2.2
+                    Открыть Редактор 2.2
                 </button>
             </div>
 
             <!-- 12 ОРИГИНАЛЬНЫХ ПЛИТОК GD -->
             <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
-                <button data-click="openEditorScreen" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="tools"></span>CREATE
+                <button data-click="openEditorScreen" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">CREATE
                 </button>
-                <button data-click="setHubSubTab" data-args="saved" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="folder"></span>SAVED
+                <button data-click="setHubSubTab" data-args="saved" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">SAVED
                 </button>
-                <button data-click="setHubSubTab" data-args="scores" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="trophy"></span>SCORES
+                <button data-click="setHubSubTab" data-args="scores" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">SCORES
                 </button>
-                <button data-click="setHubSubTab" data-args="quests" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="scroll"></span>QUESTS
+                <button data-click="setHubSubTab" data-args="quests" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">QUESTS
                 </button>
-                <button data-click="playDailyOrWeekly" data-args="daily" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="calendar"></span>DAILY
+                <button data-click="playDailyOrWeekly" data-args="daily" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">DAILY
                 </button>
-                <button data-click="playDailyOrWeekly" data-args="weekly" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="crown"></span>WEEKLY
+                <button data-click="playDailyOrWeekly" data-args="weekly" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">WEEKLY
                 </button>
-                <button data-click="setHubSubTab" data-args="gauntlets" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="flame"></span>GAUNTLETS
+                <button data-click="setHubSubTab" data-args="gauntlets" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">GAUNTLETS
                 </button>
-                <button data-click="setHubSubTab" data-args="community" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="star"></span>FEATURED
+                <button data-click="setHubSubTab" data-args="community" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">FEATURED
                 </button>
-                <button data-click="setHubSubTab" data-args="community" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="pillars"></span>HALL OF FAME
+                <button data-click="setHubSubTab" data-args="community" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">HALL OF FAME
                 </button>
-                <button data-click="setHubSubTab" data-args="mappacks" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="pack"></span>MAP PACKS
+                <button data-click="setHubSubTab" data-args="mappacks" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">MAP PACKS
                 </button>
-                <button data-click="openGarageScreen" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="cart"></span>ICON SHOP
+                <button data-click="openGarageScreen" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">ICON SHOP
                 </button>
-                <button data-click="setHubSubTab" data-args="community" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center font-black text-xs shadow-lg">
-                    <span class="text-2xl mb-1" data-icon="search"></span>SEARCH
+                <button data-click="setHubSubTab" data-args="community" class="neon-btn p-3 rounded-2xl bg-gradient-to-b from-lime-400 to-emerald-600 text-slate-950 flex flex-col items-center justify-center min-h-[3.5rem] text-center font-black text-xs shadow-lg">SEARCH
                 </button>
             </div>
 
@@ -258,21 +243,63 @@
         <div class="ui-interactive w-full max-w-md my-auto rounded-3xl bg-slate-950/95 border border-lime-400/40 p-5 flex flex-col gap-3 text-center shadow-2xl">
             <h2 id="periodTitle" class="font-display text-xl font-black text-lime-300">DAILY</h2>
             <div class="flex justify-center gap-2">
-                <button data-click="playDailyOrWeekly" data-args="daily" id="periodTab-daily"><span data-icon="calendar"></span> Daily</button>
-                <button data-click="playDailyOrWeekly" data-args="weekly" id="periodTab-weekly"><span data-icon="crown"></span> Weekly</button>
+                <button data-click="playDailyOrWeekly" data-args="daily" id="periodTab-daily">Daily</button>
+                <button data-click="playDailyOrWeekly" data-args="weekly" id="periodTab-weekly">Weekly</button>
             </div>
             <div id="periodContent" class="flex flex-col gap-3"></div>
         </div>
     </div>
 
     <!-- ЭКРАН РЕДАКТОРА УРОВНЕЙ 2.2 -->
-    <div id="editorScreen" class="hidden ui-layer flex flex-col justify-between p-3 pt-16">
-        <!-- Верхняя панель инструментов Редактора -->
-        <div id="editorToolbar" class="ui-interactive flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-950/95 border border-cyan-500/40 shadow-xl">
-            <div class="flex flex-wrap items-center gap-1.5">
-                <input id="editorLevelName" type="text" value="My Neona Level" class="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white w-36 sm:w-44">
-                <button data-click="toggleEditorMultiOrb" id="multiOrbToggleBtn" class="px-2.5 py-1 rounded-xl bg-slate-800 border border-amber-400/40 text-xs font-bold text-amber-300">Multi-Orb: ВЫКЛ</button>
-                <select id="editorBpmSelect" data-change="setEditorBpm" aria-label="BPM-сетка" class="px-2 py-1 rounded-xl bg-slate-900 border border-amber-400/40 text-xs font-bold text-amber-300">
+    <div id="editorScreen" class="hidden ui-layer">
+        <!-- Уровень: название, тест, сохранение, настройки -->
+        <div id="editorToolbar" class="ui-interactive">
+            <input id="editorLevelName" type="text" value="My Neona Level" aria-label="Название уровня" class="ed-name">
+            <button data-click="testEditorLevel" class="ed-btn ed-go">Тест</button>
+            <button data-click="saveEditorLevelLocal" class="ed-btn ed-save">Сохранить</button>
+            <button data-click="publishEditorLevel" class="ed-btn ed-share">Поделиться</button>
+            <button id="editorPanelBtn" data-click="toggleEditorPanel" title="Свойства, правка, заготовки, группы, слои, сводка" class="ed-btn ed-panel-btn">Панели</button>
+            <button data-click="toggleEditorSettings" class="ed-btn ed-settings-btn">Настройки</button>
+            <button data-click="openEditorHelp" aria-label="Справка по управлению" title="Управление (H)" class="ed-btn ed-icon ed-help-btn">?</button>
+        </div>
+
+        <div id="editorMain">
+            <!-- Режимы, отмена и масштаб -->
+            <div id="editorModes" class="ui-interactive">
+                <button data-click="setEditorMode" data-args="build" data-mode="build" title="Строить (клавиша B)" class="ed-btn ed-mode">Строить</button>
+                <button data-click="setEditorMode" data-args="select" data-mode="select" title="Выбрать (клавиша V)" class="ed-btn ed-mode">Выбрать</button>
+                <button data-click="setEditorMode" data-args="erase" data-mode="erase" title="Удалить (клавиша E)" class="ed-btn ed-mode">Удалить</button>
+                <button id="editorUndoBtn" data-click="undoEditor" title="Отменить (Ctrl+Z)" class="ed-btn ed-icon">Отмена</button>
+                <button id="editorRedoBtn" data-click="redoEditor" title="Вернуть (Ctrl+Shift+Z)" class="ed-btn ed-icon">Повтор</button>
+                <button data-click="zoomEditor" data-args="-1" title="Уменьшить масштаб (-)" aria-label="Уменьшить" class="ed-btn ed-icon ed-zoom">&minus;</button>
+                <button data-click="zoomEditor" data-args="1" title="Увеличить масштаб (+)" aria-label="Увеличить" class="ed-btn ed-icon ed-zoom">+</button>
+            </div>
+
+            <!-- Центральный холст Редактора -->
+            <div id="editorStage" class="ui-interactive">
+                <canvas id="editorCanvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
+                <div class="ed-status">
+                    <span id="editorCamPosLabel">X: 0 / 120</span>
+                    <span id="editorHint"></span>
+                    <span id="editorLayerBadge"></span>
+                </div>
+                <div id="editorQuick" class="hidden">
+                    <button data-click="deleteEditorSelection" class="ed-btn ed-danger">Удалить</button>
+                    <button data-click="duplicateEditorSelection" class="ed-btn">Копия</button>
+                    <button data-click="toggleEditorProps" class="ed-btn">Свойства</button>
+                </div>
+                <div id="editorDpad">
+                    <button data-click="scrollEditor" data-args="-20" aria-label="Назад на 20 клеток" title="Назад на 20 клеток" class="ed-btn ed-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2 2-6 6 6 6-2 2-8-8zm7 0l2 2-6 6 6 6-2 2-8-8z"/></svg></button>
+                    <button data-click="editorArrow" data-args="0|1" aria-label="Вверх" title="Вверх" class="ed-btn ed-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15.5L6.500 18 12 12.500l5.500 5.500 2.500-2.500-8-8z"/></svg></button>
+                    <button data-click="scrollEditor" data-args="20" aria-label="Вперёд на 20 клеток" title="Вперёд на 20 клеток" class="ed-btn ed-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l-2 2 6 6-6 6 2 2 8-8zM5 4L3 6l6 6-6 6 2 2 8-8z"/></svg></button>
+                    <button data-click="editorArrow" data-args="-1|0" aria-label="Влево" title="Влево" class="ed-btn ed-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4L18 6.500 12.500 12l5.500 5.500-2.500 2.500-8-8z"/></svg></button>
+                    <button data-click="editorArrow" data-args="0|-1" aria-label="Вниз" title="Вниз" class="ed-btn ed-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500L6.500 6 12 11.500 17.500 6 20 8.500l-8 8z"/></svg></button>
+                    <button data-click="editorArrow" data-args="1|0" aria-label="Вправо" title="Вправо" class="ed-btn ed-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4L6 6.500 11.500 12 6 17.500 8.500 20l8-8z"/></svg></button>
+                    <button id="editorStepBtn" data-click="toggleEditorStep" title="Шаг стрелок: 1 или 5 клеток" class="ed-btn ed-step">x1</button>
+                </div>
+                <div id="editorSettings" class="hidden custom-scroll">
+                    <label>Сетка под музыку
+                    <select id="editorBpmSelect" data-change="setEditorBpm" aria-label="BPM-сетка" class="ed-btn text-amber-300">
                     <option value="0">Сетка: выкл</option>
                     <option value="108">108 BPM</option>
                     <option value="120">120 BPM</option>
@@ -280,7 +307,9 @@
                     <option value="144" selected>144 BPM</option>
                     <option value="162">162 BPM</option>
                 </select>
-                <select id="editorThemeSelect" data-change="setEditorTheme" aria-label="Тема уровня" class="px-2 py-1 rounded-xl bg-slate-900 border border-cyan-400/40 text-xs font-bold text-cyan-300">
+                    </label>
+                    <label>Тема уровня
+                    <select id="editorThemeSelect" data-change="setEditorTheme" aria-label="Тема уровня" class="ed-btn text-cyan-300">
                     <option value="city">Город</option>
                     <option value="winter">Зима</option>
                     <option value="space">Космос</option>
@@ -292,32 +321,83 @@
                     <option value="candy">Сладости</option>
                     <option value="storm">Шторм</option>
                 </select>
-                <button data-click="undoEditor" class="px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold">Отмена</button>
-                <button data-click="newEditorLevel" class="px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold">Новый</button>
-                <button data-click="openMiniPaintModal" class="px-2.5 py-1 rounded-xl bg-fuchsia-600/80 hover:bg-fuchsia-500 text-xs font-bold text-white">Мини-Paint</button>
-                <button data-click="openTriggerGuideModal" class="px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-cyan-300">Триггеры</button>
+                    </label>
+                    <button data-click="toggleEditorMultiOrb" id="multiOrbToggleBtn" class="ed-btn text-amber-300">Multi-Orb: ВЫКЛ</button>
+                    <button data-click="extendEditorLength" data-args="600" class="ed-btn">Длина +1 мин</button>
+                    <button data-click="extendEditorLength" data-args="36000" class="ed-btn">Длина +1 час</button>
+                    <button data-click="jumpEditorTo" data-args="start" class="ed-btn">В начало</button>
+                    <button data-click="jumpEditorTo" data-args="end" class="ed-btn">К последнему объекту</button>
+                    <button data-click="openMiniPaintModal" class="ed-btn text-fuchsia-300">Мини-Paint</button>
+                    <button data-click="openTriggerGuideModal" class="ed-btn text-cyan-300">Триггеры</button>
+                    <button data-click="newEditorLevel" class="ed-btn text-rose-300">Новый уровень</button>
+                </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-                <button data-click="scrollEditor" data-args="-20" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold">&laquo;</button>
-                <button data-click="scrollEditor" data-args="-5" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold">&lsaquo;</button>
-                <span id="editorCamPosLabel" class="text-[11px] font-mono text-cyan-300 px-1">X: 0 / 120</span>
-                <button data-click="scrollEditor" data-args="5" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold">&rsaquo;</button>
-                <button data-click="scrollEditor" data-args="20" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold">&raquo;</button>
-                <button data-click="extendEditorLength" data-args="600" class="px-2.5 py-1 rounded-lg bg-indigo-700 hover:bg-indigo-600 text-xs font-bold">+1 мин</button>
-                <button data-click="extendEditorLength" data-args="36000" class="px-2.5 py-1 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-bold">+1 час</button>
-                <button data-click="testEditorLevel" class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Тест</button>
-                <button data-click="saveEditorLevelLocal" class="px-3 py-1 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">Сохранить</button>
-                <button data-click="publishEditorLevel" class="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">Поделиться</button>
-            </div>
+
+            <!-- Свойства выделенного: группа и параметры триггеров -->
+            <div id="editorProps" class="hidden ui-interactive custom-scroll"></div>
         </div>
 
-        <!-- Центральный холст Редактора -->
-        <div class="ui-interactive flex-1 my-2 rounded-2xl overflow-hidden border border-cyan-500/40 bg-slate-950/90 relative">
-            <canvas id="editorCanvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
+        <!-- Нижняя панель: палитра, действия над выделенным или подсказка ластика -->
+        <div id="editorDock" class="ui-interactive">
+            <div id="editorPalette"></div>
+            <div id="editorSelectBar" class="hidden">
+                <span id="editorSelCount">Выбрано: 0</span>
+                <div class="ed-actions custom-scroll">
+                <button data-click="deleteEditorSelection" data-needs="selection" class="ed-btn ed-danger">Удалить</button>
+                <button id="editorPropsBtn" data-click="toggleEditorProps" data-needs="selection" class="ed-btn ed-props-btn">Свойства</button>
+                <button data-click="duplicateEditorSelection" data-needs="selection" class="ed-btn">Дублировать</button>
+                <button data-click="copyEditorSelection" data-needs="selection" class="ed-btn">Копировать</button>
+                <button data-click="cutEditorSelection" data-needs="selection" class="ed-btn">Вырезать</button>
+                <button id="editorPasteBtn" data-click="pasteEditorClipboard" class="ed-btn">Вставить</button>
+                <button data-click="selectAllEditor" class="ed-btn">Выбрать всё</button>
+                <button data-click="deselectEditor" data-needs="selection" class="ed-btn">Снять выбор</button>
+                <button id="editorAdditiveBtn" data-click="toggleEditorAdditive" class="ed-btn">Добавлять к выбору</button>
+                </div>
+            </div>
+            <div id="editorEraseBar" class="hidden">Нажмите на объект, чтобы удалить его. Протяните по холсту, чтобы листать уровень. Ошиблись — кнопка отмены.</div>
         </div>
 
-        <!-- Нижняя палитра объектов Редактора -->
-        <div class="ui-interactive p-2.5 rounded-2xl bg-slate-950/95 border border-slate-800 flex flex-wrap items-center gap-1.5 max-h-32 overflow-y-auto custom-scroll" id="editorPalette"></div>
+        <!-- Справка по управлению -->
+        <div id="editorHelpModal" class="hidden ui-interactive fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+            <div class="ed-help custom-scroll">
+                <div class="flex items-center justify-between gap-3">
+                    <h3 class="font-display text-base font-black text-cyan-300">УПРАВЛЕНИЕ РЕДАКТОРОМ</h3>
+                    <button data-click="closeModal" data-args="editorHelpModal" class="ed-btn">Закрыть</button>
+                </div>
+                <h4>Мышь и клавиатура</h4>
+                <dl>
+                    <dt>B / V / E (или 1 / 2 / 3)</dt><dd>строить, выбирать, удалять</dd>
+                    <dt>Щелчок по объекту</dt><dd>выделяет его и при строительстве; повторный щелчок заменяет объект выбранным в палитре</dd>
+                    <dt>Щелчок, рамка</dt><dd>в режиме выбора выделяют объекты; с Shift или Ctrl добавляют</dd>
+                    <dt>Перетаскивание</dt><dd>двигает выделенное; по пустому месту в других режимах листает</dd>
+                    <dt>Стрелки</dt><dd>двигают выделенное на клетку, с Shift на 5; без выделения листают</dd>
+                    <dt>Delete / Backspace</dt><dd>удалить выделенное</dd>
+                    <dt>Ctrl+C / X / V</dt><dd>копировать, вырезать, вставить под курсор</dd>
+                    <dt>Ctrl+D</dt><dd>дублировать</dd>
+                    <dt>Ctrl+A, Esc</dt><dd>выбрать всё, снять выделение</dd>
+                    <dt>Ctrl+Z, Ctrl+Shift+Z или Ctrl+Y</dt><dd>отменить, вернуть</dd>
+                    <dt>Колесо</dt><dd>листать; с Ctrl масштаб, с Alt вверх и вниз</dd>
+                    <dt>Правая кнопка или Пробел и мышь</dt><dd>листать в любом режиме</dd>
+                    <dt>+ / - / 0</dt><dd>масштаб</dd>
+                    <dt>Home, End, PageUp, PageDown</dt><dd>быстрое перемещение</dd>
+                    <dt>P или двойной щелчок</dt><dd>свойства выделенного: группа и параметры триггера</dd>
+                    <dt>I</dt><dd>взять выделенный объект в кисть</dd>
+                    <dt>F, Shift+F, R</dt><dd>отразить по горизонтали, по вертикали, повернуть на 90°</dd>
+                    <dt>G</dt><dd>кисть: точка, мазок, линия, заливка</dd>
+                    <dt>T</dt><dd>проверить уровень (Cmd вместо Ctrl на Mac)</dd>
+                </dl>
+                <h4>Телефон и планшет</h4>
+                <dl>
+                    <dt>Касание</dt><dd>поставить, выбрать или удалить объект</dd>
+                    <dt>Протянуть одним пальцем</dt><dd>рамка выбора или перенос выделенного; в других режимах листание</dd>
+                    <dt>Два пальца</dt><dd>листать и менять масштаб в любом режиме</dd>
+                    <dt>Стрелки на экране</dt><dd>двигают выделенное; кнопка x1 / x5 меняет шаг, удержание повторяет</dd>
+                    <dt>Добавлять к выбору</dt><dd>каждое касание и рамка дополняют выделение</dd>
+                    <dt>Панели</dt><dd>копирование, отражение, заготовки, группы, слои и сводка по уровню</dd>
+                    <dt>Свойства</dt><dd>назначить группу блокам, затем в триггере указать её как цель; зелёный пунктир показывает, куда приедет группа</dd>
+                </dl>
+            </div>
+        </div>
     </div>
 
     <!-- MEGA HACK v18.0 PRO МОДАЛКА (вкладки и настройки строит hack.js) -->
@@ -336,7 +416,7 @@
     <div id="demonFilterModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
         <div class="w-full max-w-3xl max-h-[85vh] rounded-3xl bg-amber-950/95 border-2 border-amber-500/60 p-5 flex flex-col shadow-2xl">
             <div class="flex items-center justify-between mb-3">
-                <h3 class="font-display text-xl font-black text-amber-200"><span data-icon="flame"></span> DEMON FILTER (30+ РАНГОВ)</h3>
+                <h3 class="font-display text-xl font-black text-amber-200">DEMON FILTER (30+ РАНГОВ)</h3>
                 <div class="flex gap-2">
                     <button data-click="selectDemonRank" data-args="null" class="px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">Сбросить</button>
                     <button data-click="closeDemonFilterModal" class="px-3 py-1 rounded-xl bg-rose-600 text-xs font-bold">OK</button>
@@ -354,10 +434,13 @@
                 <button data-click="closeModal" data-args="triggerGuideModal" class="px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">&times;</button>
             </div>
             <div class="space-y-2.5 overflow-y-auto custom-scroll text-xs text-slate-200 pr-1">
-                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-cyan-300">Вспышка:</b> Световая вспышка экрана.</div>
-                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-fuchsia-300">Цвет:</b> Меняет неоновую палитру уровня.</div>
-                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-amber-300">Зум:</b> Приближает или отдаляет камеру.</div>
-                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-rose-300">Тряска:</b> Встряхивает камеру на дропах.</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-white">Как работают триггеры:</b> триггер срабатывает, когда игрок пересекает его по горизонтали, на любой высоте. Группа (1..99) задаётся объекту, цель триггера указывает на эту группу. Длительность в секундах, смещения в клетках.</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-emerald-300">Группы, движение:</b> «Движение» сдвигает группу по выбранной кривой; «Вращение» поворачивает на угол; «Масштаб» увеличивает или сжимает; «Колебание» качает туда-обратно заданное число раз; «Следование» повторяет движения другой группы.</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-lime-300">Группы, вид:</b> «Прозрачность» гасит или проявляет; «Вкл/Выкл» убирает объекты вместе с их столкновениями; «Появление по очереди» включает объекты группы один за другим; «Цвет» и «Пульс» с целью красят и подсвечивают группу; «Анимация появления» задаёт, как объекты въезжают в кадр.</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-fuchsia-300">Цвет и свет:</b> «Цвет» без цели меняет неон уровня; «Фон» и «Земля» перекрашивают небо и грунт; «Обмен» меняет их местами; «Вспышка», «Пульс», «Бит», «Лазеры», «Темнота» управляют светом.</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-amber-300">Камера:</b> «Зум», «Тряска», «Смещение камеры», «Неподвижная камера», «Наклон», «Скоростное размытие».</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-sky-300">Эффекты:</b> «Частицы», «Погода», «Излучатель», «Фейерверк», «Ударная волна», «След игрока», «Скрыть игрока», «Счётчик».</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-rose-300">Игровые:</b> «Сила тяжести», «Скорость», «Направление гравитации» и «Течение времени» меняют саму физику. Есть и кольца лунной, тяжёлой и обычной гравитации.</div>
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-sky-300">Орбы:</b> Жёлтый, розовый и красный подбрасывают с разной силой; голубой меняет гравитацию; зелёный меняет гравитацию и толкает; чёрный бьёт вниз; паучий телепортирует; Dash-орбы несут прямо, вверх или вниз, пока кнопка зажата.</div>
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-emerald-300">Порталы:</b> Режим игрока, скорость, гравитация, мини-размер и телепорт по высоте.</div>
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-yellow-300">Подвижные объекты:</b> Пилы и прессы движутся синхронно с приближением игрока. Монет в уровне не больше трёх.</div>
@@ -369,15 +452,15 @@
     <div id="miniPaintModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
         <div class="w-full max-w-md rounded-3xl bg-slate-950 border border-fuchsia-500/50 p-5 flex flex-col items-center gap-3 shadow-2xl">
             <div class="w-full flex items-center justify-between">
-                <h3 class="font-display text-sm font-black text-fuchsia-300"><span data-icon="brush"></span> МИНИ-PAINT ДЕКОРА</h3>
-                <button data-click="closeModal" data-args="miniPaintModal" aria-label="Закрыть" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold"><span data-icon="close"></span></button>
+                <h3 class="font-display text-sm font-black text-fuchsia-300">МИНИ-PAINT ДЕКОРА</h3>
+                <button data-click="closeModal" data-args="miniPaintModal" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold">Закрыть</button>
             </div>
             <div class="flex flex-wrap gap-1.5 justify-center text-xs">
-                <button data-click="setPaintTool" data-args="brush" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold"><span data-icon="brush"></span> Кисть</button>
-                <button data-click="setPaintTool" data-args="spray" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold"><span data-icon="spray"></span> Спрей</button>
-                <button data-click="setPaintTool" data-args="rect" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold"><span data-icon="square"></span> Квадрат</button>
-                <button data-click="setPaintTool" data-args="circle" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold"><span data-icon="circle"></span> Круг</button>
-                <button data-click="clearMiniPaint" class="px-2.5 py-1 rounded-lg bg-rose-900/70 font-bold"><span data-icon="eraser"></span> Очистить</button>
+                <button data-click="setPaintTool" data-args="brush" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold">Кисть</button>
+                <button data-click="setPaintTool" data-args="spray" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold">Спрей</button>
+                <button data-click="setPaintTool" data-args="rect" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold">Квадрат</button>
+                <button data-click="setPaintTool" data-args="circle" class="px-2.5 py-1 rounded-lg bg-slate-800 font-bold">Круг</button>
+                <button data-click="clearMiniPaint" class="px-2.5 py-1 rounded-lg bg-rose-900/70 font-bold">Очистить</button>
             </div>
             <div class="flex gap-1.5">
                 <button data-click="setPaintColor" data-args="#ffffff" class="w-6 h-6 rounded-full bg-white border border-slate-500"></button>
@@ -388,7 +471,7 @@
             </div>
             <canvas id="miniPaintCanvas" width="220" height="220" class="rounded-2xl bg-slate-900 border border-slate-700 cursor-crosshair"></canvas>
             <button data-click="saveMiniPaintStamp" class="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-fuchsia-500 font-black text-xs text-slate-950">
-                <span data-icon="check"></span> Использовать в Редакторе
+                Использовать в Редакторе
             </button>
         </div>
     </div>
@@ -396,7 +479,7 @@
     <!-- СУНДУКИ / ПРОФИЛЬ / RATE МОДАЛКИ -->
     <div id="chestsModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
         <div class="w-full max-w-md max-h-full overflow-y-auto custom-scroll rounded-3xl bg-slate-950 border border-amber-400/50 p-4 text-center shadow-2xl">
-            <h3 class="font-display text-xl font-black text-amber-300 mb-3"><span data-icon="chest"></span> СУНДУКИ</h3>
+            <h3 class="font-display text-xl font-black text-amber-300 mb-3">СУНДУКИ</h3>
             <div id="chestsGrid" class="grid grid-cols-2 gap-3 mb-3"></div>
             <div id="chestReward" class="min-h-[3.5rem] mb-2" aria-live="polite"></div>
             <button data-click="closeModal" data-args="chestsModal" class="px-5 py-2 rounded-xl bg-slate-800 text-xs font-bold">Закрыть</button>
@@ -405,7 +488,7 @@
 
     <div id="profileModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
         <div class="w-full max-w-sm rounded-3xl bg-slate-950 border border-cyan-400/50 p-5 shadow-2xl">
-            <h3 class="font-display text-lg font-black text-cyan-300 mb-3"><span data-icon="user"></span> ПРОФИЛЬ ИГРОКА</h3>
+            <h3 class="font-display text-lg font-black text-cyan-300 mb-3">ПРОФИЛЬ ИГРОКА</h3>
             <input id="profileNameInput" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white mb-3" placeholder="Ваш никнейм">
             <div class="flex justify-end gap-2">
                 <button data-click="closeModal" data-args="profileModal" class="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold">Отмена</button>
@@ -416,10 +499,10 @@
 
     <div id="publishModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
         <div class="w-full max-w-md rounded-3xl bg-slate-950 border border-amber-400/50 p-5 shadow-2xl flex flex-col gap-3">
-            <h3 class="font-display text-base font-black text-amber-300"><span data-icon="share"></span> ПОДЕЛИТЬСЯ УРОВНЕМ</h3>
+            <h3 class="font-display text-base font-black text-amber-300">ПОДЕЛИТЬСЯ УРОВНЕМ</h3>
             <p class="text-xs text-slate-400">Ссылку можно сразу отправить другу. Чтобы уровень попал в общий список, отправь его на модерацию через GitHub (нужен аккаунт).</p>
             <input id="publishLinkInput" type="text" readonly class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
-            <button data-click="copyLevelLink" class="px-3 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-black"><span data-icon="link"></span> Скопировать ссылку</button>
+            <button data-click="copyLevelLink" class="px-3 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-black">Скопировать ссылку</button>
             <a id="publishIssueLink" target="_blank" rel="noopener noreferrer" class="text-center px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">Отправить на модерацию (GitHub)</a>
             <button data-click="closeModal" data-args="publishModal" class="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold">Закрыть</button>
         </div>
@@ -427,11 +510,11 @@
 
     <div id="pauseOverlay" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
         <div class="w-full max-w-xs rounded-3xl bg-slate-950 border border-cyan-400/50 p-5 flex flex-col gap-2.5 text-center shadow-2xl">
-            <h3 class="font-display text-xl font-black text-cyan-300"><span data-icon="pause"></span> ПАУЗА</h3>
-            <button data-click="resumeGame" class="py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-black"><span data-icon="play"></span> Продолжить</button>
-            <button data-click="restartCurrentLevel" class="py-2.5 rounded-xl bg-slate-800 text-sm font-bold"><span data-icon="restart"></span> Заново</button>
-            <button id="pauseSaveBtn" data-click="saveActiveLevelCopy" class="hidden py-2.5 rounded-xl bg-amber-400 text-slate-950 text-sm font-black"><span data-icon="save"></span> Сохранить себе</button>
-            <button id="pauseExitBtn" data-click="exitLevel" class="py-2.5 rounded-xl bg-slate-800 text-sm font-bold"><span data-icon="home"></span> Выйти в меню</button>
+            <h3 class="font-display text-xl font-black text-cyan-300">ПАУЗА</h3>
+            <button data-click="resumeGame" class="py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-black">Продолжить</button>
+            <button data-click="restartCurrentLevel" class="py-2.5 rounded-xl bg-slate-800 text-sm font-bold">Заново</button>
+            <button id="pauseSaveBtn" data-click="saveActiveLevelCopy" class="hidden py-2.5 rounded-xl bg-amber-400 text-slate-950 text-sm font-black">Сохранить себе</button>
+            <button id="pauseExitBtn" data-click="exitLevel" class="py-2.5 rounded-xl bg-slate-800 text-sm font-bold">Выйти в меню</button>
         </div>
     </div>
 

@@ -38,3 +38,16 @@ test('смена оценки не подменяет проверенный у�
     assert.equal(result.stars, 8);
     assert.equal(result.author, 'someone');
 });
+
+test('параметры триггеров и групп переживают код уровня, старые уровни загружаются', async () => {
+    const rich = {
+        name: 'Группы', length: 120, objects: [
+            { x: 5, y: 3, type: 'block_ice', group: 7, layer: 4 },
+            { x: 8, y: 0, type: 'trig_move', target: 7, dx: -3, dy: 2, dur: 1.5, ease: 'bounce' },
+            { x: 9, y: 0, type: 'trig_color', target: 7, color: '#22d3ee', dur: 0.5 },
+            { x: 12, y: 0, type: 'trig_gravity', value: 0.65 }
+        ]
+    };
+    assert.deepEqual(await LevelFormat.decode(await LevelFormat.encode(rich)), rich);
+    assert.deepEqual(await LevelFormat.decode(await LevelFormat.encode(level)), level);
+});

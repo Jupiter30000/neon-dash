@@ -120,15 +120,37 @@ function loadAllData() {
     if (!hex.test(userStats.secondaryColor)) userStats.secondaryColor = '#d946ef';
     const cu = readStored('nd22_custom');
     if (Array.isArray(cu)) {
-        savedCustomLevels = cu.flatMap(raw => {
-            try { return [{ ...LevelFormat.validate(raw), id: String(raw.id).replace(/\W/g, ''), author: userStats.nickname, diff: 'Custom', stars: 0 }]; }
-            catch (e) { return []; }
-        });
+        savedCustomLevels = cu.flatMap(loadCustomLevel);
         // Не теряем то, что не прошло проверку: следующая запись затёрла бы оригинал
         if (savedCustomLevels.length < cu.length) {
             try { localStorage.setItem('nd22_custom_backup', JSON.stringify(cu)); } catch (e) {}
         }
     }
+    migrateServerLevels();
+}
+
+function loadCustomLevel(raw) {
+    try {
+        // Редактор первой версии разрешал ставить объекты дальше конца уровня: удлиняем уровень, а не теряем его
+        const far = Array.isArray(raw.objects) ? raw.objects.reduce((m, o) => Math.max(m, Number.isInteger(o?.x) ? o.x : 0), 0) : 0;
+        const level = far > raw.length ? { ...raw, length: far + 10 } : raw;
+        return [{ ...LevelFormat.validate(level), id: String(raw.id).replace(/\W/g, ''), author: userStats.nickname, diff: 'Custom', stars: 0 }];
+    } catch (e) { return []; }
+}
+
+// В первой версии «опубликованные на сервер» уровни лежали только в этом браузере, в отдельном списке.
+// Свои уровни из него переносим в «Мои уровни», один раз; сам список не трогаем
+function migrateServerLevels() {
+    const old = readStored('nd22_server');
+    if (!Array.isArray(old) || readStored('nd22_server_moved')) return;
+    const known = new Set(savedCustomLevels.map(l => l.id));
+    const moved = old.filter(raw => String(raw?.id).startsWith('custom_')).flatMap(loadCustomLevel)
+        .filter(l => !known.has(l.id) && known.add(l.id));
+    savedCustomLevels = [...savedCustomLevels, ...moved];
+    try {
+        if (moved.length) localStorage.setItem('nd22_custom', JSON.stringify(savedCustomLevels));
+        localStorage.setItem('nd22_server_moved', '1');
+    } catch (e) {}
 }
 
 // Числа и словари из сохранения: выбрасываем то, что не имеет смысла
@@ -170,7 +192,7 @@ function updateHudCounters() {
 
     const qBot = document.getElementById('quickBotBtn');
     if (qBot) {
-        qBot.innerHTML = `${icon('bot')} ${mhState.botEnabled ? 'БОТ: ВКЛ' : 'БОТ: ВЫКЛ'}`;
+        qBot.textContent = mhState.botEnabled ? 'БОТ: ВКЛ' : 'БОТ: ВЫКЛ';
         qBot.className = mhState.botEnabled
             ? 'neon-btn px-3 py-1.5 rounded-2xl bg-emerald-600 border border-emerald-300 text-xs font-extrabold text-white shadow-lg'
             : 'neon-btn px-3 py-1.5 rounded-2xl bg-slate-900/90 border border-fuchsia-400/50 text-xs font-extrabold text-fuchsia-300 shadow-lg';

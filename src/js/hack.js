@@ -3,7 +3,7 @@
 // MEGA HACK: меню, настройки и всё, что меняет или показывает игру.
 // Всё, что даёт преимущество, помечает попытку как читерскую (runUsedCheats).
 // =========================================================
-const MH_TABS = [['player', 'Игрок'], ['bot', 'Бот'], ['practice', 'Практика'], ['view', 'Вид'], ['info', 'Инфо'], ['game', 'Игра']];
+const MH_TABS = [['player', 'Игрок'], ['bot', 'Бот'], ['practice', 'Практика'], ['view', 'Вид'], ['info', 'Инфо'], ['game', 'Игра'], ['editor', 'Редактор']];
 
 const mhToggle = (key, label, extra = {}) => ({ type: 'toggle', key, label, def: false, ...extra });
 const mhRange = (key, label, min, max, step, def, unit, extra = {}) => ({ type: 'range', key, label, min, max, step, def, unit, ...extra });
@@ -30,9 +30,9 @@ const MH_MENU = {
         mhToggle('botEnabled', 'Бот проходит уровень', { cheat: true, persist: false }),
         mhToggle('botCoins', 'Собирать секретные монеты', { def: true }),
         mhToggle('botShowPath', 'Рисовать запланированный путь', { def: true }),
-        mhRange('botHorizon', 'Насколько вперёд планировать', 1, 8, 0.5, 4, ' с'),
+        mhRange('botHorizon', 'Насколько вперёд планировать', 1, 12, 0.5, 6, ' с'),
         mhStatus('mhBotStatus'),
-        mhNote('Бот ищет путь на настоящей физике игры и перепланирует, если мир изменился. Пока он включён, ваши нажатия не учитываются.')
+        mhNote('Бот ищет путь на настоящей физике игры и перепланирует, если мир изменился. В трудных местах игра замирает, пока он думает. Пока он включён, ваши нажатия не учитываются.')
     ],
     practice: [
         mhToggle('practice', 'Режим практики', { cheat: true, persist: false }),
@@ -50,6 +50,7 @@ const MH_MENU = {
         mhToggle('trajectory', 'Прогноз траектории: зажать / отпустить', { cheat: true }),
         mhRange('trajectoryFrames', 'Длина прогноза', 20, 150, 10, 60, ' кадр.'),
         mhToggle('showTrail', 'Пройденный путь'),
+        mhToggle('showGrid', 'Сетка клеток с номерами'),
         mhToggle('deathMarks', 'Отметки мест гибели'),
         mhToggle('layoutMode', 'Layout mode: только препятствия'),
         mhToggle('hideHud', 'Скрыть игровой HUD'),
@@ -68,6 +69,7 @@ const MH_MENU = {
         mhToggle('showPercent', 'Точный прогресс в процентах'),
         mhToggle('showBest', 'Лучший результат уровня'),
         mhToggle('showTime', 'Время попытки'),
+        mhToggle('showLastDeath', 'Где была прошлая гибель'),
         mhToggle('showPos', 'Позиция, скорость и режим'),
         mhToggle('showAccuracy', 'Точность и смерти noclip', { def: true }),
         mhToggle('showCheatState', 'Индикатор читов'),
@@ -78,12 +80,23 @@ const MH_MENU = {
         mhButtons(['speed25', '0.25x'], ['speed50', '0.5x'], ['speed100', '1x'], ['speed150', '1.5x'], ['speed200', '2x']),
         mhToggle('frameStepper', 'Покадровый режим', { cheat: true, persist: false }),
         mhButtons(['stepBack', 'Кадр назад (V)'], ['stepForward', 'Кадр вперёд (C)']),
+        mhToggle('loopLevel', 'Начинать уровень заново после прохождения'),
+        mhToggle('macroPlay', 'Макрос: повторять записанное прохождение', { cheat: true, persist: false }),
+        mhNote('Макрос записывается сам: нажатия самой дальней попытки от старта уровня. Чекпоинты и стартпозиция в запись не входят.'),
+        mhButtons(['macroForget', 'Забыть макрос этого уровня']),
+        mhStatus('mhMacroStatus'),
         mhToggle('noPauseOnBlur', 'Не ставить паузу при потере фокуса'),
         mhToggle('liveMenu', 'Игра не останавливается под этим меню'),
         mhToggle('noSfx', 'Без звуковых эффектов'),
         mhToggle('autoSave', 'Автосохранение настроек Mega Hack', { def: true }),
         mhButtons(['saveNow', 'Сохранить сейчас'], ['resetAll', 'Сбросить настройки'], ['clearStats', 'Очистить статистику уровней']),
         mhNote('Tab: открыть и закрыть меню. P: пауза. Esc: закрыть окно. Z и X: чекпоинты в практике. C и V: кадр вперёд и назад.')
+    ],
+    editor: [
+        mhNote('Действия с уровнем, который сейчас в редакторе.'),
+        mhButtons(['editorVerify', 'Проверить проходимость ботом'], ['editorSpot', 'Показать место, где бот застрял']),
+        mhStatus('mhEditorStatus'),
+        mhButtons(['editorTestHere', 'Тест с места, видимого в редакторе'], ['editorBackHere', 'Из теста в редактор к этому месту'])
     ]
 };
 
@@ -91,6 +104,7 @@ const MH_SETTINGS = Object.values(MH_MENU).flat().filter(d => d.key);
 const MH_STORE = 'nd22_mh';
 const MH_LEVELS_STORE = 'nd22_mh_levels';
 const MH_HISTORY = 900;
+const MH_MACRO_STORE = 'nd22_mh_macros';
 
 const Hack = (() => {
     const rawStep = stepEntityPhysics;
@@ -117,9 +131,16 @@ const Hack = (() => {
     let lastUi = 0;
     let previewCache = null;
     let prevFocus = null;
+    let macros = {};          // { уровень: { x, steps: 'по символу на шаг физики' } }
+    let tape = null;          // запись текущей попытки от старта
+    let presses = 0;          // нажатия, случившиеся после прошлого шага
+    let check = null;         // проверка уровня редактора: { text, spot }
+    let checkRun = 0;
+    let lastDeath = null;
 
     const $ = id => document.getElementById(id);
-    const levelKey = lvl => String(lvl.id || `${lvl.name}:${lvl.length}`);
+    // У всех уровней по ссылке один id: различаем их по названию и длине
+    const levelKey = lvl => String(!lvl.id || lvl.id === 'shared' ? `${lvl.id || ''}${lvl.name}:${lvl.length}` : lvl.id);
     const percent = () => activeLevel && player ? Math.min(100, Math.max(0, player.x / activeLevel.length * 100)) : 0;
     const accuracy = () => noclip.frames ? 100 * (1 - noclip.hits / noclip.frames) : 100;
     const playing = () => gameState === 'PLAYING' && !!activeLevel && !!player;
@@ -163,11 +184,13 @@ const Hack = (() => {
         mhState.noBackground = mhState.bgOff || mhState.layoutMode;
         const levels = stored(MH_LEVELS_STORE);
         levelStats = levels && typeof levels === 'object' ? levels : {};
+        const saved2 = stored(MH_MACRO_STORE);
+        macros = saved2 && typeof saved2 === 'object' ? saved2 : {};
     }
 
     function altersPlay() {
         return mhState.noclip || mhState.botEnabled || mhState.frameStepper || mhState.practice || mhState.autoClick
-            || mhState.trajectory || mhState.speed !== 1 || mhState.gravityMul !== 1 || mhState.jumpMul !== 1
+            || mhState.macroPlay || mhState.trajectory || mhState.speed !== 1 || mhState.gravityMul !== 1 || mhState.jumpMul !== 1
             || (mhState.zoomLock && mhState.cameraZoom < 1);
     }
 
@@ -180,6 +203,21 @@ const Hack = (() => {
             updateHudCounters();
         }
         if (key === 'botCoins') Bot.reset();
+        if (key === 'macroPlay' && was !== value) {
+            releaseAllInput();
+            isHoldingInput = false;
+            dashActive = false;
+            tape = null;
+            if (value) {
+                if (mhState.botEnabled) setValue('botEnabled', false);
+                // Повтор имеет смысл только с самого начала
+                if (playing()) {
+                    if (macroFor()) { clearCheckpoints(); startPos = null; launchLevel(activeLevel); }
+                    else showToast('Для этого уровня макрос ещё не записан');
+                }
+            }
+        }
+        if (key === 'botEnabled' && value && mhState.macroPlay) setValue('macroPlay', false);
         if (key === 'gravityMul' || key === 'jumpMul') Bot.reset();
         if (key === 'practice' && !value) clearCheckpoints();
         if (key === 'practice' && value) sinceCheckpoint = 0;
@@ -196,7 +234,7 @@ const Hack = (() => {
     function snapshot() {
         const used = new Set();
         activeLevel.objects.forEach((o, i) => { if (o.used) used.add(i); });
-        return { ent: Bot.cloneEntity(player), dash: dashActive, used, accent: neonAccent, zoom: camZoom, steps: attemptSteps };
+        return { ent: Bot.cloneEntity(player), dash: dashActive, hold: isHoldingInput, used, accent: neonAccent, zoom: camZoom, steps: attemptSteps };
     }
 
     function restore(s) {
@@ -206,6 +244,8 @@ const Hack = (() => {
         player.prevX = player.x;
         player.prevY = player.y;
         dashActive = s.dash;
+        // У бота кнопка продолжается с того же положения, у игрока — по тому, держит ли он её сейчас
+        isHoldingInput = mhState.botEnabled ? !!s.hold : heldSources.size > 0;
         activeLevel.objects.forEach((o, i) => { o.used = s.used.has(i); });
         neonAccent = s.accent;
         camZoom = s.zoom;
@@ -243,15 +283,20 @@ const Hack = (() => {
         return !!removed;
     }
 
-    // Стартпозиция по проценту: режим и скорость берём из порталов, через которые игрок прошёл бы
+    // Стартпозиция по проценту: режим, скорость, гравитацию и ход времени берём из порталов и триггеров,
+    // через которые игрок прошёл бы по дороге
     function entityAt(x) {
         const ent = createFreshEntity();
-        const portals = activeLevel.objects.filter(o => o.x < x && /^(portal_|speed_|grav_)/.test(o.type)).sort((a, b) => a.x - b.x);
+        const passed = activeLevel.objects.filter(o => o.x < x && (/^(portal_|speed_|grav_|size_)/.test(o.type) || PLAY_TRIGGERS.includes(o.type))).sort((a, b) => a.x - b.x);
         let at = 0, t = 0;
         Bot.sandbox(() => {
-            for (const o of portals) {
+            for (const o of passed) {
                 t += (o.x - at) / (10.8 * ent.speedMult);
                 at = o.x;
+                if (o.type.startsWith('trig_')) {
+                    applyPlayTrigger(ent, o);
+                    continue;
+                }
                 const probe = Bot.cloneEntity(ent);
                 Object.assign(probe, { x: o.x - 0.2, y: o.y, vy: 0, t });
                 player = probe;
@@ -265,7 +310,7 @@ const Hack = (() => {
         t += (x - at) / (10.8 * ent.speedMult);
         const flying = ent.mode === 'ship' || ent.mode === 'wave' || ent.mode === 'ufo';
         Object.assign(ent, { x, vy: 0, t, onGround: !flying });
-        const heights = flying ? [4, 3, 5, 2, 6] : [0, 1, 2, 3, 4, 5, 6];
+        const heights = flying ? [4, 3, 5, 2, 6] : ent.grav < 0 ? [8, 7, 6, 5, 4, 3, 2] : [0, 1, 2, 3, 4, 5, 6];
         ent.y = heights.find(y => Bot.sandbox(() => {
             const probe = Bot.cloneEntity({ ...ent, y });
             player = probe;
@@ -278,15 +323,21 @@ const Hack = (() => {
 
     function startAtPercent() {
         if (!playing()) return showToast('Сначала запустите уровень');
-        const x = activeLevel.length * mhState.startPercent / 100;
-        const color = activeLevel.objects.filter(o => o.type === 'trig_color' && o.x < x).sort((a, b) => a.x - b.x).pop();
+        startAt(activeLevel.length * mhState.startPercent / 100, `Стартпозиция: ${mhState.startPercent}%`);
+    }
+
+    // Ставит стартпозицию в клетке x и перезапускает уровень с неё
+    function startAt(x, message) {
+        const before = type => activeLevel.objects.filter(o => o.type === type && !o.target && o.x < x).sort((a, b) => a.x - b.x).pop();
+        // Цветовой триггер с группой красит только её, а не весь уровень
+        const color = before('trig_color'), zoom = before('trig_zoom');
         startPos = {
-            ent: entityAt(x), dash: false, used: new Set(), accent: color?.color || neonAccent, zoom: 1,
+            ent: entityAt(x), dash: false, hold: false, used: new Set(), accent: color?.color || neonAccent, zoom: zoom?.value || zoom?.zoom || 1,
             steps: Math.round(x / 10.8 * 60)
         };
         clearCheckpoints();
         launchLevel(activeLevel);
-        showToast(`Стартпозиция: ${mhState.startPercent}%`);
+        showToast(message);
     }
 
     function stepBack() {
@@ -315,6 +366,113 @@ const Hack = (() => {
         Object.assign(noclip, { frames: 0, hits: 0, deaths: 0, touching: false });
     }
 
+    // ---------- Макрос: запись и повтор нажатий ----------
+    // Шаг физики кодируется символом: бит 0 — кнопка зажата, остальное — число нажатий перед шагом
+    const macroKey = () => `${levelKey(activeLevel)}|${activeLevel.length}|${activeLevel.objects.length}`;
+    const macroFor = () => (playing() ? macros[macroKey()] : null);
+
+    function playMacro() {
+        const m = macroFor();
+        if (!m) return; // записи для этого уровня нет: играет человек
+        const code = m.steps.charCodeAt(attemptSteps) - 48;
+        if (!(code >= 0)) {
+            isHoldingInput = false;
+            dashActive = false;
+            return;
+        }
+        const hold = !!(code & 1);
+        for (let i = code >> 1; i > 0; i--) {
+            isHoldingInput = true;
+            handleActionPress(true);
+            countClick();
+        }
+        isHoldingInput = hold;
+        if (!hold) dashActive = false;
+    }
+
+    function recordStep() {
+        const n = Math.min(3, presses);
+        presses = 0;
+        if (tape && tape.length === attemptSteps) tape.push(String.fromCharCode(48 + n * 2 + (isHoldingInput ? 1 : 0)));
+        else tape = null;
+    }
+
+    // Сохраняется только попытка, которая зашла дальше уже записанной
+    function keepMacro() {
+        if (!tape || !tape.length || mhState.macroPlay || mhState.practice || startPos || mhState.noclip
+            || mhState.gravityMul !== 1 || mhState.jumpMul !== 1) return;
+        const key = macroKey();
+        if (player.x <= (macros[key]?.x || 0)) return;
+        delete macros[key];
+        macros[key] = { x: player.x, steps: tape.join('') };
+        const keys = Object.keys(macros);
+        while (keys.length > 12) delete macros[keys.shift()];
+        store(MH_MACRO_STORE, macros);
+    }
+
+    // ---------- Редактор: проверка проходимости и переходы между тестом и редактором ----------
+    const onEditor = () => !$('editorScreen').classList.contains('hidden');
+
+    function editorLevel() {
+        if (typeof buildCurrentEditorLevelObj !== 'function') return null;
+        const level = buildCurrentEditorLevelObj();
+        if (!level.objects.length) return null;
+        try { LevelFormat.validate(level); } catch (e) { showToast(e.message); return null; }
+        return level;
+    }
+
+    function verifyEditorLevel() {
+        if (!onEditor() && !(playing() && activeLevel.fromEditor)) return showToast('Сначала откройте редактор');
+        const level = editorLevel();
+        if (!level) return showToast('В редакторе нет уровня для проверки');
+        const advance = Bot.verifier(level, mhState.botCoins);
+        const run = ++checkRun;
+        const gravity = { g: mhState.gravityMul, j: mhState.jumpMul };
+        check = { text: 'Проверяю уровень...', spot: null };
+        refreshMenu();
+        const tick = () => {
+            if (run !== checkRun) return;
+            // Проверка всегда идёт на обычной физике, без множителей Mega Hack
+            Object.assign(gravity, { g: mhState.gravityMul, j: mhState.jumpMul });
+            mhState.gravityMul = mhState.jumpMul = 1;
+            let r;
+            try { r = advance(12); }
+            finally { mhState.gravityMul = gravity.g; mhState.jumpMul = gravity.j; }
+            if (r.state === 'running') {
+                check.text = `Проверяю уровень: пройдено ${r.percent}%`;
+                setTimeout(tick, 4);
+            } else {
+                const lost = r.missedCoins.length ? ` Недостижимы монеты: ${r.missedCoins.join(', ')}.` : '';
+                check = r.state === 'passable'
+                    ? { text: `Уровень проходим.${lost}`, spot: null }
+                    : r.state === 'blocked'
+                        ? { text: `Бот не нашёл пути дальше ${r.percent}% (x = ${Math.floor(r.x)}).`, spot: r.x }
+                        : { text: `Проверка слишком долгая: дошёл до ${r.percent}% (x = ${Math.floor(r.x)}).`, spot: r.x };
+                showToast(check.text);
+            }
+            updateStatus();
+        };
+        setTimeout(tick, 0);
+    }
+
+    function showInEditor(x) {
+        if (!onEditor()) openEditorScreen();
+        jumpEditorTo('start');
+        scrollEditor(Math.max(0, Math.floor(x) - 6));
+        if (!$('megaHackModal').classList.contains('hidden')) toggleMenu();
+    }
+
+    function testFromEditorView() {
+        if (!onEditor()) return showToast('Откройте редактор и пролистайте к нужному месту');
+        // Левый край видимого поля редактора
+        const x = typeof editorCamX === 'number' ? editorCamX : 0;
+        if (!editorLevel()) return showToast('В редакторе нет уровня для проверки');
+        testEditorLevel();
+        if (!playing()) return;
+        if (!$('megaHackModal').classList.contains('hidden')) toggleMenu();
+        if (x > 1) startAt(Math.min(x, activeLevel.length - 5), `Тест с x = ${Math.floor(x)}`);
+    }
+
     // ---------- Жизнь попытки ----------
     function onLaunch(restarting) {
         if (!restarting) {
@@ -332,6 +490,7 @@ const Hack = (() => {
         previewCache = null;
         resetNoclip();
         Bot.reset();
+        presses = 0;
         record().attempts++;
         store(MH_LEVELS_STORE, levelStats);
         const from = (mhState.practice && checkpoints[checkpoints.length - 1]) || startPos;
@@ -339,6 +498,8 @@ const Hack = (() => {
             restore(from);
             runUsedCheats = true;
         }
+        tape = from ? null : [];
+        if (mhState.macroPlay && macroFor()) isHoldingInput = false;
         if (mhState.zoomLock) camZoom = mhState.cameraZoom;
     }
 
@@ -365,6 +526,8 @@ const Hack = (() => {
         } else {
             autoPhase = 0;
         }
+        if (mhState.macroPlay) playMacro();
+        recordStep();
         if (mhState.frameStepper && !history.length) history.push(snapshot());
         if (mhState.noclip) {
             const touching = Bot.wouldDie(isHoldingInput);
@@ -411,6 +574,8 @@ const Hack = (() => {
     }
 
     function onDeath() {
+        keepMacro();
+        lastDeath = { key: levelKey(activeLevel), pct: percent() };
         noteProgress();
         store(MH_LEVELS_STORE, levelStats);
         pending = null;
@@ -422,10 +587,17 @@ const Hack = (() => {
         if (mhState.instantRespawn) deathRespawnTimer = 0;
         if (mhState.hitboxesOnDeath) deathRespawnTimer = 1.4;
         if (mhState.pauseOnDeath) pauseGame();
+        // Бот трижды погиб от одного чекпоинта: значит, чекпоинт стоит в тупике
+        if (mhState.botEnabled && Bot.onDeath(player) >= 3 && mhState.practice && checkpoints.length) {
+            checkpoints.pop();
+            showToast('Бот откатился на предыдущий чекпоинт');
+        }
     }
 
     // Возвращает действие, которое нужно выполнить после завершения уровня
     function beforeComplete() {
+        keepMacro();
+        const again = mhState.loopLevel ? JSON.parse(JSON.stringify(activeLevel)) : null;
         noteProgress();
         store(MH_LEVELS_STORE, levelStats);
         const practice = mhState.practice;
@@ -433,10 +605,12 @@ const Hack = (() => {
             clearCheckpoints();
             startPos = null;
             if (practice) showToast('Практика пройдена: награда не начисляется');
+            if (again) launchLevel(again);
         };
     }
 
     function countClick() {
+        presses++;
         const t = performance.now();
         clicks.push(t);
         while (clicks.length && t - clicks[0] > 1000) clicks.shift();
@@ -473,6 +647,8 @@ const Hack = (() => {
         if (mhState.showPercent) lines.push(`Прогресс ${percent().toFixed(2)}%`);
         if (mhState.showBest) lines.push(`Лучший ${rec.best}% / с читами ${rec.cheatBest}%`);
         if (mhState.showTime) lines.push(`Время ${(attemptSteps / 60).toFixed(2)} с`);
+        if (mhState.showLastDeath && lastDeath?.key === levelKey(activeLevel)) lines.push(`Прошлая гибель ${lastDeath.pct.toFixed(1)}%`);
+        if (mhState.macroPlay) lines.push(macroFor() ? 'Макрос: повтор' : 'Макрос: записи нет');
         if (mhState.showPos) lines.push(`x ${player.x.toFixed(2)} y ${player.y.toFixed(2)} vy ${player.vy.toFixed(2)} ${player.mode}`);
         if (mhState.noclip && mhState.showAccuracy) lines.push(`Noclip: точность ${accuracy().toFixed(2)}%, смертей ${noclip.deaths}`);
         if (mhState.botEnabled) lines.push(`Бот: ${Bot.info.status}`);
@@ -496,8 +672,11 @@ const Hack = (() => {
         const put = (id, text) => { const el = $(id); if (el) el.textContent = text; };
         const i = Bot.info;
         put('mhBotStatus', mhState.botEnabled
-            ? `Состояние: ${i.status}. Запас плана ${(i.lead / 60).toFixed(1)} с, проверено вариантов ${i.nodes}, перепланирований ${i.replans}, тупиков ${i.failures}.`
+            ? `Состояние: ${i.status}. Запас плана ${(i.lead / 60).toFixed(1)} с, проверено вариантов ${i.nodes}, расчёт за кадр ${i.frameMs.toFixed(1)} мс, перепланирований ${i.replans}, тупиков ${i.failures}.`
             : 'Бот выключен.');
+        const m = macroFor();
+        put('mhMacroStatus', !playing() ? `Записано уровней: ${Object.keys(macros).length}.` : m ? `Запись этого уровня доходит до ${Math.floor(Math.min(100, m.x / activeLevel.length * 100))}%.` : 'Для этого уровня записи нет.');
+        put('mhEditorStatus', check ? check.text : 'Проверка ещё не запускалась.');
         put('mhPracticeStatus', `Чекпоинтов: ${checkpoints.length}. Стартпозиция: ${startPos ? `x = ${startPos.ent.x.toFixed(0)}` : 'не задана'}.`);
         if (playing()) {
             const rec = record();
@@ -511,39 +690,39 @@ const Hack = (() => {
     function drawZone(g, v, obj) {
         const px = x => (x - v.camX + 0.5) * v.cell;
         const py = y => v.groundY - (y + 0.5) * v.cell;
-        const pos = { x: obj.x, y: obj.y + objectOffsetY(obj, player.x) };
-        const box = (hw, hh, color) => {
+        // Выключенные триггером группы не сталкиваются, увеличенные — задевают шире
+        if (obj.rig && isToggledOff(obj, player.x)) return;
+        const pos = objectPosition(obj, player);
+        const size = obj.rig && !obj.type.startsWith('orb_') ? groupShift(obj, player.x).scale : 1;
+        const box = (w, h, color) => {
+            const hw = w * size, hh = h * size;
             g.strokeStyle = color;
             g.strokeRect(px(pos.x - hw), py(pos.y + hh), hw * 2 * v.cell, hh * 2 * v.cell);
         };
         const type = obj.type;
-        if (type === 'spike' || type === 'spike_down') box(0.36, 0.44, '#ff3b3b');
+        if (type === 'spike' || type === 'spike_down') box(player.mini ? 0.28 : 0.36, player.mini ? 0.34 : 0.44, '#ff3b3b');
         else if (type === 'spike_small' || type === 'spike_small_down') {
             const low = type === 'spike_small' ? -0.55 : -0.15;
             g.strokeStyle = '#ff3b3b';
-            g.strokeRect(px(pos.x - 0.3), py(pos.y + low + 0.7), 0.6 * v.cell, 0.7 * v.cell);
+            g.strokeRect(px(pos.x - 0.3 * size), py(pos.y + (low + 0.7) * size), 0.6 * size * v.cell, 0.7 * size * v.cell);
         } else if (SAW_RADIUS[type]) {
             g.strokeStyle = '#ff3b3b';
             g.beginPath();
-            g.arc(px(pos.x), py(pos.y), (SAW_RADIUS[type] + 0.3) * v.cell, 0, Math.PI * 2);
+            g.arc(px(pos.x), py(pos.y), (SAW_RADIUS[type] * size + (player.mini ? 0.18 : 0.3)) * v.cell, 0, Math.PI * 2);
             g.stroke();
         }
         else if (type.startsWith('block_')) box(0.92, 0.96, '#3b82f6');
         else if (type === 'slope_45') {
             g.strokeStyle = '#22c55e';
             g.beginPath();
-            g.moveTo(px(pos.x - 0.92), py(pos.y - 0.45));
-            g.lineTo(px(pos.x - 0.92), py(pos.y + 0.18));
-            g.lineTo(px(pos.x - 0.5), py(pos.y + 0.18));
-            g.lineTo(px(pos.x + 0.5), py(pos.y + 1.18));
-            g.lineTo(px(pos.x + 0.92), py(pos.y + 1.18));
-            g.lineTo(px(pos.x + 0.92), py(pos.y - 0.45));
+            const corner = [[-0.92, -0.45], [-0.92, 0.18], [-0.5, 0.18], [0.5, 1.18], [0.92, 1.18], [0.92, -0.45]];
+            corner.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](px(pos.x + x * size), py(pos.y + y * size)));
             g.closePath();
             g.stroke();
         } else if (type.startsWith('orb_')) box(1.15, 1.25, '#facc15');
         else if (type.startsWith('pad_')) box(0.85, 1.1, '#e879f9');
         else if (type === 'coin') box(0.75, 0.85, '#fde68a');
-        else if (/^(portal_|speed_|grav_)/.test(type)) {
+        else if (/^(portal_|speed_|grav_|size_|tp_)/.test(type)) {
             g.strokeStyle = 'rgba(74, 222, 128, 0.7)';
             for (const dx of [-0.85, 0.85]) {
                 g.beginPath();
@@ -595,9 +774,25 @@ const Hack = (() => {
 
         g.save();
         g.shadowBlur = 0;
+        if (mhState.showGrid) {
+            g.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            g.font = '10px ui-monospace, Menlo, monospace';
+            g.lineWidth = 1;
+            g.beginPath();
+            for (let x = Math.floor(from); x <= to; x++) { g.moveTo(px(x - 0.5), py(-0.5)); g.lineTo(px(x - 0.5), py(8.5)); }
+            for (let y = 0; y <= 9; y++) { g.moveTo(px(from), py(y - 0.5)); g.lineTo(px(to), py(y - 0.5)); }
+            g.stroke();
+            for (let x = Math.ceil(from / 5) * 5; x <= to; x += 5) {
+                g.fillStyle = 'rgba(2, 6, 23, 0.8)';
+                g.fillRect(px(x) - 11, py(-0.5) - 14, 22, 13);
+                g.fillStyle = '#e2e8f0';
+                g.fillText(String(x), px(x) - g.measureText(String(x)).width / 2, py(-0.5) - 4);
+            }
+        }
         if (mhState.showHitboxes || (mhState.hitboxesOnDeath && player.dead)) {
             g.lineWidth = 1.5;
-            for (const o of activeLevel.objects) if (visible(o)) drawZone(g, v, o);
+            // Триггеры могут увести объект далеко от исходного места: видимость по текущему положению
+            for (const o of activeLevel.objects) if (visible(o.group ? objectPosition(o, player) : o)) drawZone(g, v, o);
             const x = player.dead ? player.x : v.drawX ?? player.x;
             const y = player.dead ? player.y : v.drawY ?? player.y;
             g.strokeStyle = '#ffffff';
@@ -629,7 +824,7 @@ const Hack = (() => {
     // Layout mode: декор не рисуется, блоки превращаются в простые контуры
     function drawObject(g, obj, sx, sy, cell, ...rest) {
         if (mhState.layoutMode && gameState === 'PLAYING' && g.canvas.id === 'gameCanvas') {
-            if (/^(neon_|contour_|decor_)/.test(obj.type)) return;
+            if (isDecoType(obj.type)) return;
             if (obj.type.startsWith('block_')) {
                 g.save();
                 g.fillStyle = '#1e293b';
@@ -740,6 +935,20 @@ const Hack = (() => {
         },
         startClear: () => { startPos = null; refreshMenu(); },
         startPercent: startAtPercent,
+        macroForget: () => {
+            if (!macroFor()) return showToast('Для этого уровня записи нет');
+            delete macros[macroKey()];
+            tape = null;
+            store(MH_MACRO_STORE, macros);
+            refreshMenu();
+        },
+        editorVerify: verifyEditorLevel,
+        editorSpot: () => (check?.spot == null ? showToast('Сначала проверьте уровень: места, где бот застрял, пока нет') : showInEditor(check.spot)),
+        editorTestHere: testFromEditorView,
+        editorBackHere: () => {
+            if (!playing() || !activeLevel.fromEditor) return showToast('Работает во время теста уровня из редактора');
+            showInEditor(player.x);
+        },
         speed25: () => setValue('speed', 0.25),
         speed50: () => setValue('speed', 0.5),
         speed100: () => setValue('speed', 1),
@@ -755,6 +964,7 @@ const Hack = (() => {
         clearStats: () => {
             levelStats = {};
             deathMarks.clear();
+            lastDeath = null;
             store(MH_LEVELS_STORE, levelStats);
             refreshMenu();
             showToast('Статистика уровней очищена');
@@ -765,15 +975,17 @@ const Hack = (() => {
     stepEntityPhysics = function (ent, dt, holding, ...rest) {
         const g = mhState.gravityMul ?? 1, j = mhState.jumpMul ?? 1;
         if (g === 1 && j === 1) return rawStep(ent, dt, holding, ...rest);
-        if (g !== 1 && !(dashActive && holding) && ent.mode !== 'wave') {
-            const accel = ent.mode === 'ship' ? (holding ? 34 : -26) : -44;
-            ent.vy += accel * (g - 1) * ent.grav * dt;
-        }
+        const scale = ent.gscale || 1;
+        // Тяга корабля не зависит от колец гравитации, поэтому добавляется отдельно
+        if (g !== 1 && ent.mode === 'ship' && !(dashActive && holding)) ent.vy += (holding ? SHIP.up : -SHIP.down) * (g - 1) * ent.grav * dt;
         const before = ent.vy * ent.grav;
+        ent.gscale = scale * g;
         const result = rawStep(ent, dt, holding, ...rest);
+        // Если за этот шаг пройдено кольцо гравитации, остаётся его значение
+        if (ent.gscale === scale * g) ent.gscale = scale;
         const after = ent.vy * ent.grav;
         // Резкий толчок вверх за один шаг — это прыжок или батут
-        if (j !== 1 && ent.mode !== 'ship' && ent.mode !== 'wave' && after > 8 && after - before > 8) ent.vy *= j;
+        if (j !== 1 && !dashActive && ent.mode !== 'ship' && ent.mode !== 'wave' && after > 7 && after - before > 7) ent.vy *= j;
         return result;
     };
 
@@ -781,7 +993,7 @@ const Hack = (() => {
         const before = player?.vy;
         const result = rawPress(...args);
         const j = mhState.jumpMul ?? 1;
-        if (j !== 1 && player && player.vy !== before && player.vy * player.grav > 8 && player.mode !== 'wave') player.vy *= j;
+        if (j !== 1 && player && !dashActive && player.vy !== before && player.vy * player.grav > 7 && player.mode !== 'wave') player.vy *= j;
         return result;
     };
 
@@ -808,6 +1020,7 @@ const Hack = (() => {
     return {
         beforeStep, afterStep, onDeath, beforeComplete, frame, draw, countClick, toggleMenu, selectTab, input, refreshMenu,
         setValue, placeCheckpoint, removeCheckpoint, stepBack, stepForward,
+        macros: () => macros, check: () => check, replaying: () => !!macroFor(),
         action: name => ACTIONS[name]?.(),
         state: () => ({ checkpoints, startPos, history, noclip: { ...noclip, accuracy: accuracy() }, attempt, attemptSteps, levelStats, deathMarks, fps: fps.value, altersPlay: altersPlay() })
     };

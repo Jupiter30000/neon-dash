@@ -4,7 +4,7 @@
 const CURRENCIES = {
     gold: { stat: 'goldCoins', icon: 'gold', words: 'золотых монет' },
     silver: { stat: 'silverCoins', icon: 'silver', words: 'серебряных монет' },
-    orbs: { stat: 'orbs', icon: 'orb', words: 'орбов' }
+    orbs: { stat: 'orbs', icon: 'orb', words: 'сфер' }
 };
 let pendingSkinId = null;
 let garageAnimating = false;
