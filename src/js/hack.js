@@ -638,7 +638,11 @@ const Hack = (() => {
 
     function overlayLines() {
         const lines = [];
-        if (mhState.showFps) lines.push(`FPS ${fps.value}`);
+        if (mhState.showFps) {
+            // Если сам браузер обновляет экран реже обычного, показываем это рядом: иначе похоже на лимит в игре
+            const hz = Math.round(screenHz);
+            lines.push(hz < 45 ? `FPS ${fps.value} (браузер обновляет экран ${hz} раз в секунду: проверьте зарядку и энергосбережение)` : `FPS ${fps.value} · экран ${hz} Гц`);
+        }
         if (!playing()) return lines;
         const rec = record();
         const t = performance.now();

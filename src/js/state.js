@@ -17,7 +17,7 @@ const QUALITY_LEVELS = [
     { shadows: false, glow: false, particles: true, deco: 0.3, scale: 0.65 },
     { shadows: false, glow: false, particles: false, deco: 0, scale: 0.55 }
 ];
-const GFX_DEFAULTS = { fpsCap: 0, auto: true, level: 0, ...QUALITY_LEVELS[0], music: 1, sfx: 1 };
+const GFX_DEFAULTS = { fpsCap: -1, auto: true, level: 0, ...QUALITY_LEVELS[0], music: 1, sfx: 1 };
 
 function cleanSettings(saved) {
     const out = { ...GFX_DEFAULTS }, v = saved && typeof saved === 'object' ? saved : {};
