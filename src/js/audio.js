@@ -10,7 +10,11 @@ function sfxOutput() {
         const out = audioCtx.createDynamicsCompressor();
         out.threshold.value = -12;
         out.ratio.value = 4;
-        out.connect(audioCtx.destination);
+        const volume = audioCtx.createGain();
+        volume.gain.value = typeof gfx === 'undefined' ? 1 : gfx.sfx;
+        out.connect(volume);
+        volume.connect(audioCtx.destination);
+        sfxNodes.volume = volume;
         const noise = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * 0.5), audioCtx.sampleRate);
         const data = noise.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;

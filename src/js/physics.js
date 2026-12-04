@@ -102,7 +102,8 @@ function easeValue(name, k) {
 
 const easedProgress = (trig, x) => easeValue(trig.ease, triggerProgress(trig, x));
 
-const GROUP_TRIGGERS = ['trig_move', 'trig_rotate', 'trig_scale', 'trig_toggle', 'trig_alpha', 'trig_color', 'trig_pulse', 'trig_osc', 'trig_follow', 'trig_spawn'];
+const GROUP_TRIGGERS = ['trig_move', 'trig_rotate', 'trig_scale', 'trig_toggle', 'trig_alpha', 'trig_color', 'trig_pulse', 'trig_osc', 'trig_follow', 'trig_spawn',
+    'trig_wave', 'trig_stop', 'trig_spin', 'trig_beatpop'];
 const isTrigger = type => type.startsWith('trig_');
 
 // Привязывает триггеры к объектам их групп. Вызывается при запуске уровня
@@ -131,6 +132,7 @@ function linkLevel(objects) {
             move: of('trig_move'), rotate: of('trig_rotate'), scale: of('trig_scale'),
             toggle: of('trig_toggle'), alpha: of('trig_alpha'), color: of('trig_color'), pulse: of('trig_pulse'),
             osc: of('trig_osc'), spawn: of('trig_spawn'),
+            wave: of('trig_wave'), stop: of('trig_stop'), spin: of('trig_spin'), beatpop: of('trig_beatpop'),
             // Следование: повторяем движения группы-источника, начиная с точки триггера
             follow: of('trig_follow').map(t => ({ x: t.x, moves: (byTarget.get(Math.round(t.value ?? 0)) || []).filter(m => m.type === 'trig_move') }))
         };
@@ -147,12 +149,20 @@ function linkLevel(objects) {
     return dynamic;
 }
 
+// «Стоп» замораживает движения, начатые до него: для них положение игрока как бы остаётся у стоп-триггера
+function frozenAt(rig, trig, x) {
+    for (const s of rig.stop) if (s.x >= trig.x) return Math.min(x, s.x);
+    return x;
+}
+
 // Смещение объекта его группой при положении игрока x
 function groupShift(obj, x) {
     const rig = obj.rig;
-    let dx = 0, dy = 0, angle = 0, scale = 1;
-    for (const t of rig.rotate) angle += (t.value ?? 90) * easedProgress(t, x);
-    for (const t of rig.scale) scale *= 1 + ((t.value ?? 1.5) - 1) * easedProgress(t, x);
+    const stopped = rig.stop.length > 0;
+    const at = t => (stopped ? frozenAt(rig, t, x) : x);
+    let dx = 0, dy = 0, angle = 0, scale = 1, spin = 0;
+    for (const t of rig.rotate) angle += (t.value ?? 90) * easedProgress(t, at(t));
+    for (const t of rig.scale) scale *= 1 + ((t.value ?? 1.5) - 1) * easedProgress(t, at(t));
     if (angle || scale !== 1) {
         // Положительный угол — по часовой стрелке на экране (ось y смотрит вверх)
         const a = -angle * Math.PI / 180, rx = (obj.x - rig.cx) * scale, ry = (obj.y - rig.cy) * scale;
@@ -160,27 +170,134 @@ function groupShift(obj, x) {
         dy = rig.cy + rx * Math.sin(a) + ry * Math.cos(a) - obj.y;
     }
     for (const t of rig.move) {
-        const k = easedProgress(t, x);
+        const k = easedProgress(t, at(t));
         dx += (t.dx || 0) * k;
         dy += (t.dy || 0) * k;
     }
     // Колебание: value периодов по dur секунд с амплитудой dx / dy
     for (const t of rig.osc) {
-        const period = 10.8 * (t.dur || 1), cycles = t.value || 3;
-        if (x < t.x || x > t.x + period * cycles) continue;
-        const k = Math.sin((x - t.x) / period * Math.PI * 2);
+        const period = 10.8 * (t.dur || 1), cycles = t.value || 3, now = at(t);
+        if (now < t.x || now > t.x + period * cycles) continue;
+        const k = Math.sin((now - t.x) / period * Math.PI * 2);
         dx += (t.dx || 0) * k;
         dy += (t.dy || 0) * k;
+    }
+    // Волна: то же колебание по вертикали, но каждый следующий объект группы начинает чуть позже
+    for (const t of rig.wave) {
+        const period = 10.8 * (t.dur || 1), cycles = Math.round(t.value || 3);
+        const phase = (at(t) - t.x) / period - obj.order;
+        if (phase > 0 && phase < cycles) dy += (t.dy ?? 1) * Math.sin(phase * Math.PI * 2);
     }
     for (const f of rig.follow) {
         if (x < f.x) continue;
         for (const t of f.moves) {
-            const k = easedProgress(t, x) - easedProgress(t, f.x);
+            const k = easedProgress(t, at(f)) - easedProgress(t, f.x);
             dx += (t.dx || 0) * k;
             dy += (t.dy || 0) * k;
         }
     }
-    return { dx, dy, angle, scale: Math.max(0.1, scale) };
+    // Вращение вокруг собственной оси, градусы по часовой стрелке. Останавливается там, где кончилось
+    for (const t of rig.spin) {
+        const time = Math.min(Math.max(0, at(t) - t.x) / 10.8, t.dur ?? 3);
+        spin += 360 * (t.value ?? 1) * time;
+    }
+    return { dx, dy, angle, spin, scale: Math.max(0.1, scale) };
+}
+
+// =========================================================
+// ПОВОРОТ И ОТРАЖЕНИЕ САМОГО ОБЪЕКТА
+// Сначала отражение, потом поворот по часовой стрелке (ось y здесь смотрит вверх)
+// =========================================================
+const isTurned = o => !!(o.rot || o.flipX || o.flipY);
+const RAD = Math.PI / 180;
+
+function orientPoint(o, x, y, rot = o.rot || 0) {
+    if (o.flipX) x = -x;
+    if (o.flipY) y = -y;
+    if (!rot) return [x, y];
+    const c = Math.cos(rot * RAD), s = Math.sin(rot * RAD);
+    return [x * c + y * s, y * c - x * s];
+}
+
+// Обратное преобразование: смещение игрока в собственных осях объекта
+function localPoint(o, x, y, rot = o.rot || 0) {
+    if (rot) {
+        const c = Math.cos(rot * RAD), s = Math.sin(rot * RAD);
+        [x, y] = [x * c - y * s, x * s + y * c];
+    }
+    return [o.flipX ? -x : x, o.flipY ? -y : y];
+}
+
+const quarterTurn = o => (o.rot || 0) - (o.rot || 0) % 90;
+
+// Склон: треугольник без одного угла. floor — по нему идут сверху, rising — поднимается слева направо.
+// Лишние 45° на столкновение не влияют
+function slopeShape(o) {
+    const [mx, my] = orientPoint(o, -0.5, 0.5, quarterTurn(o));
+    return { floor: my > 0, rising: mx < 0 };
+}
+
+// Полублок: смещение центра и половины сторон в клетках. Лишние 45° на столкновение не влияют
+function slabShape(o) {
+    const [x, y] = orientPoint(o, 0, 0.25, quarterTurn(o));
+    const ox = Math.round(x * 4) / 4, oy = Math.round(y * 4) / 4;
+    return { ox, oy, hw: oy ? 0.5 : 0.25, hh: oy ? 0.25 : 0.5 };
+}
+
+// =========================================================
+// ЦВЕТОВЫЕ КАНАЛЫ
+// Цвет канала — чистая функция положения игрока: начальный цвет уровня плюс пройденные цветовые триггеры.
+// Ход перехода округляется до двадцатых, чтобы не плодить спрайты
+// =========================================================
+const CHANNEL_TRIGGERS = ['trig_channel', 'trig_chpulse', 'trig_chcycle'];
+const parseHex = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const toHex = rgb => '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const mixHex = (a, b, k) => {
+    if (k <= 0) return a;
+    if (k >= 1) return b;
+    const p = parseHex(a), q = parseHex(b);
+    return toHex(p.map((v, i) => v + (q[i] - v) * k));
+};
+const steps20 = k => Math.round(k * 20) / 20;
+
+// Тот же цвет со сдвигом тона; у серых и белых насыщенность добавляется, иначе крутить было бы нечего
+function shiftHue(hex, degrees) {
+    const [r, g, b] = parseHex(hex).map(v => v / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + degrees) % 360;
+    const l = Math.max(0.35, Math.min(0.65, (max + min) / 2));
+    const s = Math.max(0.75, d ? d / (1 - Math.abs(max + min - 1) || 1) : 0);
+    const c = (1 - Math.abs(2 * l - 1)) * Math.min(1, s);
+    const f = n => { const k = (n + h / 30) % 12; return (l - c / 2 * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255; };
+    return toHex([f(0), f(8), f(4)]);
+}
+
+// Возвращает функцию x -> { номер канала: цвет }
+function paintTimeline(colors, objects) {
+    const initial = {};
+    for (const [id, c] of Object.entries(colors || {})) initial[id] = c.color;
+    const list = objects.filter(o => CHANNEL_TRIGGERS.includes(o.type)).sort((a, b) => a.x - b.x);
+    if (!list.length) return () => initial;
+    return x => {
+        const now = { ...initial };
+        const effects = [];
+        for (const t of list) {
+            if (t.x > x) break;
+            const id = t.channel || 1;
+            if (t.type === 'trig_channel') now[id] = mixHex(now[id] || '#ffffff', t.color || '#ffffff', steps20(easedProgress(t, x)));
+            else effects.push(t);
+        }
+        // Пульс и радуга временные: ложатся поверх и кончаются сами
+        for (const t of effects) {
+            const k = triggerProgress(t, x), id = t.channel || 1;
+            if (k >= 1) continue;
+            const from = now[id] || '#ffffff';
+            if (t.type === 'trig_chpulse') now[id] = mixHex(from, t.color || '#ffffff', steps20(Math.abs(Math.sin(Math.PI * Math.round(t.value || 2) * k))));
+            else now[id] = shiftHue(from, Math.round(360 * (t.value || 1) * k / 12) * 12);
+        }
+        return now;
+    };
 }
 
 // Выключенная триггером группа не видна и не сталкивается. «Очередь» включает объекты по одному
@@ -239,9 +356,9 @@ const GRAVITY_GATES = { grav_low: 0.65, grav_high: 1.4, grav_std: 1 };
 // Корабль разгоняется мягко; при смене направления тяга чуть сильнее, чтобы он слушался
 const SHIP = { up: 25.0, down: 22.0, limit: 8.4, brake: 1.35 };
 const UFO = { gravity: 31.0, hop: 8.9, miniHop: 7.8, fall: 12.0 };
-// Волна меняет направление не мгновенно: скорость за 0.13–0.15 с плавно переходит с «вверх» на «вниз»,
-// поэтому есть время увидеть поворот и выровняться
-const WAVE = { speed: 10.2, accel: 152, miniSpeed: 16.5, miniAccel: 260 };
+// Классическая волна: направление меняется мгновенно, путь — прямые под 45° к ходу уровня
+// (вертикальная скорость равна горизонтальной при любом портале скорости). Мини-волна вдвое круче
+const WAVE = { slope: 1, miniSlope: 2 };
 const SPEED_PORTALS = { speed_slow: 0.8, speed_normal: 1.0, speed_fast: 1.25, speed_faster: 1.5, speed_fastest: 1.8 };
 
 // Раскладывает запущенный уровень: декор отдельно, группы связаны с триггерами
@@ -333,8 +450,16 @@ function performSpiderTeleport(ent) {
     let bestY = targetDir === 1 ? 8 : 0;
     const nearby = getNearbyObjects(ent.x);
     for (const obj of nearby) {
-        if (obj.type.startsWith('block_') && Math.abs(ent.x - obj.x - objectOffsetX(obj, ent.x)) < 0.85) {
+        if (!obj.type.startsWith('block_')) continue;
+        const slab = obj.type === 'block_slab' ? slabShape(obj) : null;
+        if (Math.abs(ent.x - obj.x - objectOffsetX(obj, ent.x) - (slab ? slab.ox : 0)) < (slab ? 0.35 + slab.hw : 0.85)) {
             const oy = obj.y + objectOffsetY(obj, ent.x);
+            if (slab) {
+                const low = oy + slab.oy + 0.5 - slab.hh, high = oy + slab.oy + 0.5 + slab.hh;
+                if (targetDir === 1 && low > ent.y + 0.5 && low - 1 < bestY) bestY = low - 1;
+                if (targetDir === -1 && high < ent.y + 0.5 && high > bestY) bestY = high;
+                continue;
+            }
             if (targetDir === 1 && oy > ent.y + 0.5 && oy - 1 < bestY) bestY = oy - 1;
             if (targetDir === -1 && oy < ent.y - 0.5 && oy + 1 > bestY) bestY = oy + 1;
         }
@@ -366,7 +491,13 @@ function activateOrb(ent, obj, silent) {
     } else {
         // Dash-орбы: прямо, вверх или вниз, пока кнопка зажата
         dashActive = true;
-        ent.dashVy = (obj.type === 'orb_dash_up' ? 8 : obj.type === 'orb_dash_down' ? -8 : 0) * ent.grav;
+        let rise = obj.type === 'orb_dash_up' ? 8 : obj.type === 'orb_dash_down' ? -8 : 0;
+        if (isTurned(obj)) {
+            // Повёрнутый орб несёт туда, куда смотрит его черта; игрок всегда летит вперёд, поэтому круче ~60° не бывает
+            const [vx, vy] = orientPoint(obj, 10.8, rise);
+            rise = Math.round(Math.max(-1.8, Math.min(1.8, vy / Math.max(0.01, Math.abs(vx)))) * 10.8 * 1000) / 1000;
+        }
+        ent.dashVy = rise * ent.grav;
         ent.vy = ent.dashVy;
     }
 }
@@ -408,6 +539,26 @@ function handleActionPress(isFromBot = false) {
     else if (player.mode !== 'ship' && player.mode !== 'wave') player.buffer = INPUT_BUFFER;
 }
 
+// След волны — вершины пройденной ломаной в клетках. Прямой участок хранится двумя точками,
+// поэтому углы остаются точными при любой скорости и частоте кадров
+function recordWaveTrail(ent, startY) {
+    if (ent.mode !== 'wave') {
+        if (ent.trail?.length) ent.trail = [];
+        return;
+    }
+    const p = { x: ent.x, y: ent.y };
+    let trail = ent.trail;
+    // Телепорт разрывает след
+    if (!trail || Math.abs(p.y - startY) > 1.5) trail = ent.trail = [];
+    const n = trail.length;
+    if (n >= 2) {
+        const a = trail[n - 2], b = trail[n - 1];
+        if (Math.abs((b.x - a.x) * (p.y - b.y) - (b.y - a.y) * (p.x - b.x)) < 1e-7) trail[n - 1] = p;
+        else trail.push(p);
+    } else trail.push(p);
+    while (trail.length > 2 && trail[1].x < ent.x - 24) trail.shift();
+}
+
 // isSim: прогон бота «в будущее», он не должен менять триггеры и эффекты уровня
 function stepEntityPhysics(ent, dt, holding, isSim = false) {
     // «Течение времени» замедляет или ускоряет весь забег, не меняя траекторий
@@ -416,6 +567,7 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
     ent.x += baseSpeed * dt;
     ent.t = (ent.t || 0) + dt;
     const prevX = ent.x - baseSpeed * dt;
+    const startY = ent.y;
     const ceilingTopY = 8.0;
 
     if (dashActive && holding) {
@@ -430,13 +582,8 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
             ent.vy += dir * thrust * ent.grav * dt;
             ent.vy = Math.max(-limit, Math.min(limit, ent.vy));
         } else if (ent.mode === 'wave') {
-            // Мини-волна летит круче
-            const limit = ent.mini ? WAVE.miniSpeed : WAVE.speed;
-            const change = (ent.mini ? WAVE.miniAccel : WAVE.accel) * dt;
-            const target = (holding ? limit : -limit) * ent.grav;
-            // Толчки орбов, батутов и прежнего режима сверх скорости волны отбрасываются
-            const vy = Math.max(-limit, Math.min(limit, ent.vy));
-            ent.vy = vy + Math.max(-change, Math.min(change, target - vy));
+            // Без инерции: толчки орбов, батутов и прежнего режима волна не сохраняет
+            ent.vy = (holding ? 1 : -1) * ent.grav * baseSpeed * (ent.mini ? WAVE.miniSlope : WAVE.slope);
         } else {
             // Гравитация для Cube, Ball, UFO, Spider
             if (holding && ent.mode === 'cube' && ent.onGround) {
@@ -533,8 +680,18 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
             continue;
         }
 
+        // Объект крутится триггером или повёрнут сам: опасности и батуты проверяются в его осях
+        const spin = obj.rig && obj.rig.spin.length ? groupShift(obj, ent.x).spin : 0;
+        let hx = adx, hy = ady, ly = dy;
+        if (spin || isTurned(obj)) {
+            const [px, py] = localPoint(obj, dx, dy, (obj.rot || 0) + spin);
+            hx = Math.abs(px) / size;
+            hy = Math.abs(py) / size;
+            ly = py;
+        }
+
         // Батуты
-        if (adx < 0.85 && ady < 1.1) {
+        if (hx < 0.85 && hy < 1.1) {
             if (obj.type === 'pad_yellow') {
                 ent.vy = 18.2 * ent.grav;
                 ent.onGround = false;
@@ -546,7 +703,8 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
                 ent.onGround = false;
             } else if (obj.type === 'pad_blue') {
                 // Батут на полу отправляет на потолок и наоборот
-                const grav = obj.y < 4 ? -1 : 1;
+                // Перевёрнутый вверх ногами батут действует наоборот
+                const grav = (obj.y < 4 ? -1 : 1) * (isTurned(obj) && orientPoint(obj, 0, 1)[1] < -0.5 ? -1 : 1);
                 if (ent.grav !== grav) {
                     ent.grav = grav;
                     ent.vy = -(ent.mode === 'ball' ? BALL_FLIP : 8.0) * grav;
@@ -556,7 +714,21 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
         }
 
         // Твёрдые коллизии (Склон 45°, Блоки, Шипы и Пилы)
-        if (obj.type === 'slope_45' && adx < 0.92) {
+        if (obj.type === 'slope_45' && isTurned(obj)) {
+            if (adx >= 0.92) continue;
+            const shape = slopeShape(obj), sign = shape.floor ? 1 : -1;
+            const progress = Math.max(0, Math.min(1, shape.rising ? dx + 0.5 : 0.5 - dx));
+            const rel = dy * sign;
+            if (rel > progress + (shape.rising ? 0.18 : 0.26) || rel < -0.45 || ent.vy * sign > 3.0) continue;
+            // Спускающийся склон спереди — это стена: заехать на неё снизу нельзя
+            if (!shape.rising && progress - rel > 0.55) {
+                if (!mhState.noclip) ent.dead = true;
+                continue;
+            }
+            ent.y = ent.y - dy + sign * progress;
+            ent.vy = 0;
+            ent.onGround = ent.grav === sign;
+        } else if (obj.type === 'slope_45' && adx < 0.92) {
             const baseY = ent.y - dy;
             const progress = Math.max(0, Math.min(1, dx + 0.5));
             const slopeTop = baseY + progress;
@@ -564,6 +736,26 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
                 ent.y = slopeTop;
                 ent.vy = 0;
                 ent.onGround = true;
+            }
+        } else if (obj.type === 'block_slab') {
+            const slab = slabShape(obj);
+            const rx = dx - slab.ox * size, ry = dy - slab.oy * size;
+            const ax = Math.abs(rx) / size, ay = Math.abs(ry) / size;
+            const reachX = 0.42 + slab.hw, reachY = 0.46 + slab.hh;
+            if (ax >= reachX || ay > reachY + 0.041) continue;
+            const center = ent.y - ry;
+            if (ay >= reachY) {
+                if (ry * ent.grav > 0 && ent.vy * ent.grav <= 0) {
+                    ent.y = center + ent.grav * (0.5 + slab.hh * size);
+                    ent.vy = 0;
+                    ent.onGround = true;
+                }
+            } else if ((reachY - ay) * size <= (reachX - ax) * size + 0.14 && ry * ent.grav >= 0 && ent.vy * ent.grav <= 3.2) {
+                ent.y = center + ent.grav * (0.5 + slab.hh * size);
+                ent.vy = 0;
+                ent.onGround = true;
+            } else if (!mhState.noclip) {
+                ent.dead = true;
             }
         } else if (obj.type.startsWith('block_') && adx < 0.92 && ady >= 0.96 && ady <= 1.001 && dy * ent.grav > 0 && ent.vy * ent.grav <= 0) {
             // Лежим на плитке: без этого игрок на блоках мелко дрожал и «отрывался» от опоры
@@ -589,11 +781,11 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
             } else if (!mhState.noclip) {
                 ent.dead = true;
             }
-        } else if ((obj.type === 'spike' || obj.type === 'spike_down') && adx < (ent.mini ? 0.28 : 0.36) && ady < (ent.mini ? 0.34 : 0.44)) {
+        } else if ((obj.type === 'spike' || obj.type === 'spike_down') && hx < (ent.mini ? 0.28 : 0.36) && hy < (ent.mini ? 0.34 : 0.44)) {
             if (!mhState.noclip) ent.dead = true;
-        } else if (obj.type === 'spike_small' && adx < 0.3 && dy < 0.15 * size && dy > -0.55 * size) {
+        } else if (obj.type === 'spike_small' && hx < 0.3 && ly < 0.15 * size && ly > -0.55 * size) {
             if (!mhState.noclip) ent.dead = true;
-        } else if (obj.type === 'spike_small_down' && adx < 0.3 && dy > -0.15 * size && dy < 0.55 * size) {
+        } else if (obj.type === 'spike_small_down' && hx < 0.3 && ly > -0.15 * size && ly < 0.55 * size) {
             if (!mhState.noclip) ent.dead = true;
         } else if (SAW_RADIUS[obj.type]) {
             const reach = SAW_RADIUS[obj.type] * size + (ent.mini ? 0.18 : 0.3);
@@ -609,10 +801,12 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
         else ent.buffer = Math.max(0, ent.buffer - dt);
     }
 
+    if (!isSim) recordWaveTrail(ent, startY);
+
     // Чёткое вращение по режимам
     if (ent.mode === 'wave') {
-        // Нос поворачивается вместе со скоростью
-        ent.rot = -45 * Math.max(-1, Math.min(1, ent.vy / (ent.mini ? WAVE.miniSpeed : WAVE.speed)));
+        // Нос смотрит точно по направлению движения
+        ent.rot = -Math.atan2(ent.vy, baseSpeed) * 180 / Math.PI;
     } else if (ent.mode === 'ship' || ent.mode === 'ufo') {
         ent.rot = Math.max(-32, Math.min(32, -ent.vy * 2.5));
     } else if (ent.mode === 'ball') {

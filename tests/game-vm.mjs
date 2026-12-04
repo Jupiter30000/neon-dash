@@ -257,7 +257,9 @@ export function loadGame(root = new URL('../src/js/', import.meta.url)) {
         for (let i = 0; i < 12; i++) { step(); if (player.grav === -1) buffered = true; }
         return { firstStep, flightFrames, buffered, rolls: player.rot !== rot && player.rot % 90 !== 0 };
     }
-    globalThis.api = { levels: generateOfficialLevels(), weekly: typeof WEEKLY_LEVELS === 'undefined' ? [] : WEEKLY_LEVELS, solve, windows, human, ballProbe, DEMON_RANKS, LevelBuilder, rawStep: (level, steps, hold) => { launchProbe(level); for (let i = 0; i < steps; i++) stepEntityPhysics(player, DT, hold, true); return player; }, physics: { linkLevel, objectOffsetX, objectOffsetY, isToggledOff, easeValue, createFreshEntity } };`;
+    globalThis.api = { levels: generateOfficialLevels(), weekly: typeof WEEKLY_LEVELS === 'undefined' ? [] : WEEKLY_LEVELS, solve, windows, human, ballProbe, DEMON_RANKS, LevelBuilder, rawStep: (level, steps, hold) => { launchProbe(level); for (let i = 0; i < steps; i++) stepEntityPhysics(player, DT, hold, true); return player; }, physics: { linkLevel, objectOffsetX, objectOffsetY, isToggledOff, easeValue, createFreshEntity, paintTimeline },
+        // Прогон настоящей физики (не «в будущее»): setup правит игрока, hold(i) — кнопка на шаге i
+        run: (level, steps, hold = () => false, setup = {}, each = () => {}) => { launchProbe(level); Object.assign(player, setup); for (let i = 0; i < steps && !player.dead; i++) { stepEntityPhysics(player, DT, hold(i)); each(player, i); } return JSON.parse(JSON.stringify(player)); } };`;
     // Всё внутри функции: обращения к глобальным именам vm-контекста на порядок медленнее локальных
     const code = ['(() => {', prelude, read('level-format'), read('levels'), read('weekly'), read('physics'), solver, '})();'].join('\n').replace("if (typeof module !== 'undefined') module.exports = LevelFormat;", '');
     vm.runInContext(code, context);

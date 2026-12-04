@@ -23,6 +23,11 @@ let editorMode = 'build'; // build | select | erase
 let editorSelection = new Set(); // ссылки на объекты из editorObjects
 let editorClipboard = []; // x считается от левого края выделения
 let editorClipboardX = 0;
+let editorClipboardColors = {}; // каналы скопированных объектов: нужны при вставке в другой уровень
+let editorColors = {}; // каналы уровня: { номер: { color, name? } }
+let editorColorPart = 'base'; // base | detail — какую часть красит меню цвета
+let editorChannel = null; // канал, открытый на редактирование
+let editorColorClip = null; // { hex } или { base, detail }
 let editorAdditive = false; // кнопка «К выбору» заменяет Shift на телефоне
 let editorBigStep = false; // кнопка «Шаг 5» заменяет Shift для стрелок
 let editorHover = null; // клетка под мышью
@@ -36,7 +41,7 @@ let redoStack = [];
 let lastEditKey = null; // серия однотипных правок (стрелки, ползунок) отменяется одним шагом
 let lastEditAt = 0;
 let editorPanelDismissed = false;
-let editorPanel = null; // null | props | edit | prefabs | groups | layers | stats
+let editorPanel = null; // null | props | colors | edit | prefabs | groups | layers | stats
 let editorPanelTab = 'props';
 let editorPanelShape = '';
 let editorBrush = 'point'; // point | paint | line | rect
@@ -78,7 +83,7 @@ function saveEditorDraft() {
         localStorage.setItem('nd22_draft', JSON.stringify({
             name: document.getElementById('editorLevelName').value,
             length: editorLength, camX: editorCamX, zoom: editorZoom, brush: editorBrush,
-            layers: { active: editorLayer, hidden: [...editorHiddenLayers], locked: [...editorLockedLayers] }, groupNames: editorGroupNames, bpm: editorBpm, theme: editorTheme, id: editorLevelId, objects: editorObjects
+            layers: { active: editorLayer, hidden: [...editorHiddenLayers], locked: [...editorLockedLayers] }, groupNames: editorGroupNames, bpm: editorBpm, theme: editorTheme, id: editorLevelId, colors: editorColors, objects: editorObjects
         }));
     } catch (e) {
         showToast('Черновик не сохраняется: нет места в браузере');
@@ -91,6 +96,7 @@ function loadEditorDraft() {
     try {
         if (d.objects.length) editorObjects = LevelFormat.validate({ name: d.name, length: LevelFormat.MAX_LENGTH, objects: d.objects }).objects;
     } catch (e) { return; }
+    editorColors = LevelFormat.cleanColors(d.colors) || {};
     if (Number.isInteger(d.length)) editorLength = Math.max(120, Math.min(LevelFormat.MAX_LENGTH, d.length));
     if (Number.isInteger(d.camX)) editorCamX = Math.max(0, Math.min(editorLength - 10, d.camX));
     if (EDITOR_ZOOMS.includes(d.zoom)) editorZoom = d.zoom;
@@ -134,12 +140,13 @@ function setEditorBpm() {
 function editorSnapshot() {
     const selected = [];
     editorObjects.forEach((o, i) => { if (editorSelection.has(o)) selected.push(i); });
-    return JSON.stringify({ objects: editorObjects, selected });
+    return JSON.stringify({ objects: editorObjects, colors: editorColors, selected });
 }
 
 function restoreEditorSnapshot(snapshot) {
-    const { objects, selected } = JSON.parse(snapshot);
+    const { objects, colors, selected } = JSON.parse(snapshot);
     editorObjects = objects;
+    editorColors = colors || {};
     editorSelection = new Set(editorMode === 'erase' ? [] : selected.map(i => objects[i]));
     lastEditKey = null;
     commitEditor();
@@ -191,6 +198,8 @@ function resetEditorHistory() {
     editorHiddenLayers = new Set();
     editorLockedLayers = new Set();
     editorGroupNames = {};
+    editorColors = {};
+    editorChannel = null;
 }
 
 function newEditorLevel() {
@@ -298,6 +307,8 @@ function renderEditorTools() {
     const e = escapeEditorText;
     const tools = editorToolList(section);
     row.dataset.section = key;
+    const keepPaint = paintNow;
+    paintNow = {};
     row.innerHTML = tools.map(([type, label]) => `<button data-click="selectEditorTool" data-args="${e(type)}" title="${e(label)}" class="ed-tool${selectedEditorTool === type ? ' ed-on' : ''}"><canvas data-icon="1" data-type="${e(type)}" width="36" height="36"></canvas><span>${e(label)}</span></button>`).join('') || '<span class="ed-note">Ничего не найдено</span>';
     for (const art of row.querySelectorAll('canvas[data-type]')) {
         const type = art.dataset.type;
@@ -315,6 +326,7 @@ function renderEditorTools() {
             drawWorldObject(g, { type, x: 0, y: 0 }, tall ? 8 : 4, tall ? 35 : 32, tall ? 19 : 28);
         }
     }
+    paintNow = keepPaint;
     row.scrollLeft = keep;
 }
 
@@ -352,6 +364,13 @@ function editorSize(o) {
     if (o.type === 'deco_ring' || o.type === 'deco_hex') return [1, 1];
     const names = editorMeta(o.type)?.params || [];
     return [names.includes('w') ? editorParam(o, 'w') : 1, names.includes('h') ? editorParam(o, 'h') : isTallType(o.type) ? 1.8 : 1];
+}
+
+// Занимаемый прямоугольник в клетках с учётом поворота: [сдвиг по x, сдвиг по y, ширина, высота]
+function editorBox(o) {
+    const [w, h] = editorSize(o);
+    if ((o.rot || 0) % 180 !== 90 || w === h) return [0, 0, w, h];
+    return [(w - h) / 2, (h - w) / 2, h, w];
 }
 
 function selectEditorTool(type) {
@@ -593,7 +612,7 @@ function deleteEditorSelection() {
 }
 
 // Добавляет копии и выделяет их; лишние монеты отбрасываются
-function insertEditorCopies(copies, remapAll = false) {
+function insertEditorCopies(copies, remapAll = false, colors = null) {
     for (const o of copies) {
         // Копия на скрытом или закрытом слое стала бы невидимой: переносим на активный
         if (!isEditable(o)) setObjectLayer(o, editorLayer);
@@ -610,6 +629,7 @@ function insertEditorCopies(copies, remapAll = false) {
     pushUndo();
     editorMode = 'select';
     remapEditorGroups(fitting, remapAll);
+    mergeEditorChannels(fitting, colors);
     editorObjects.push(...fitting);
     editorSelection = new Set(fitting);
     revealEditorObjects(fitting);
@@ -632,6 +652,7 @@ function copyEditorSelection() {
     if (!objects.length) return;
     editorClipboardX = editorBounds(objects).minX;
     editorClipboard = objects.map(o => ({ ...o, x: o.x - editorClipboardX }));
+    editorClipboardColors = editorChannelsOf(objects);
     updateEditorUi();
     showToast(`Скопировано объектов: ${objects.length}`);
 }
@@ -651,7 +672,7 @@ function pasteEditorClipboard() {
     dy = Math.max(-b.minY, Math.min(EDITOR_TOP_Y - b.maxY, dy));
     if (!editorHover && x === editorClipboardX) x++;
     x = Math.max(0, Math.min(LevelFormat.MAX_LENGTH - 10 - b.maxX, x));
-    insertEditorCopies(editorClipboard.map(o => ({ ...o, x: o.x + x, y: o.y + dy })));
+    insertEditorCopies(editorClipboard.map(o => ({ ...o, x: o.x + x, y: o.y + dy })), false, editorClipboardColors);
 }
 
 // ---------- рисование ----------
@@ -712,21 +733,26 @@ function drawEditorCanvas() {
 
     const drag = editorDragPreview;
     const shift = drag && drag.dx !== undefined ? drag : null;
-    const visible = [];
+    const visible = [], badges = [];
+    paintNow = editorPaint();
     for (const obj of editorObjects) {
         const layer = obj.layer || 0;
         if (editorHiddenLayers.has(layer)) continue;
         const selected = editorSelection.has(obj);
         const x = obj.x + (selected && shift ? shift.dx : 0);
         const y = obj.y + (selected && shift ? shift.dy : 0);
-        if (x < editorCamX - Math.max(2, (obj.w || 8) + 2) || x > editorCamX + W / cell + 2) continue;
+        if (x < editorCamX - Math.max(2, (obj.w || 8) + 2, (obj.h || 0) + 2) || x > editorCamX + W / cell + 2 + (obj.h || 0)) continue;
         const sx = (x - editorCamX) * cell;
         const sy = groundY - y * cell;
         // Закрытые слои бледные, неактивные чуть приглушены
         ectx.globalAlpha = editorLockedLayers.has(layer) ? 0.35 : editorLayer && layer !== editorLayer && !selected ? 0.6 : 1;
         drawWorldObject(ectx, obj, sx, sy, cell);
         ectx.globalAlpha = 1;
-        if (selected) visible.push([sx, sy, ...editorSize(obj)]);
+        if (selected) {
+            const [dx, dy, w, h] = editorBox(obj);
+            visible.push([sx + dx * cell, sy - dy * cell, w, h]);
+        }
+        if (editorPanel === 'colors' && typeof obj[editorColorPart] === 'number' && cell >= 16) badges.push([sx + cell, sy, obj[editorColorPart]]);
     }
 
     // Рамки выделения поверх всех объектов
@@ -740,9 +766,22 @@ function drawEditorCanvas() {
 
     drawEditorLinks(cell, groundY, shift);
 
+    // Номера каналов открытой части (основа или детали), пока открыто меню цвета
+    if (badges.length) {
+        ectx.font = `bold ${Math.max(9, Math.floor(cell * 0.3))}px sans-serif`;
+        ectx.textAlign = 'right';
+        for (const [right, bottom, id] of badges) {
+            const text = String(id), width = ectx.measureText(text).width + 6;
+            ectx.fillStyle = paintNow[id] || '#ffffff';
+            ectx.fillRect(right - width - 1, bottom - Math.max(11, cell * 0.36), width, Math.max(10, cell * 0.34));
+            ectx.fillStyle = '#020617';
+            ectx.fillText(text, right - 4, bottom - 3);
+        }
+    }
+
     if (drag?.cells) {
         ectx.globalAlpha = 0.55;
-        for (const { gx, gy } of drag.cells) drawWorldObject(ectx, { type: selectedEditorTool, x: gx, y: gy }, (gx - editorCamX) * cell, groundY - gy * cell, cell);
+        for (const { gx, gy } of drag.cells) drawWorldObject(ectx, newEditorObject(gx, gy), (gx - editorCamX) * cell, groundY - gy * cell, cell);
         ectx.globalAlpha = 1;
     }
 
@@ -763,7 +802,7 @@ function drawEditorCanvas() {
         const sx = (editorHover.gx - editorCamX) * cell, sy = groundY - editorHover.gy * cell;
         if (editorMode === 'build') {
             ectx.globalAlpha = 0.45;
-            drawWorldObject(ectx, { type: selectedEditorTool, x: editorHover.gx, y: editorHover.gy }, sx, sy, cell);
+            drawWorldObject(ectx, newEditorObject(editorHover.gx, editorHover.gy), sx, sy, cell);
             ectx.globalAlpha = 1;
         }
         ectx.strokeStyle = editorMode === 'erase' ? '#f43f5e' : 'rgba(255, 255, 255, 0.7)';
@@ -773,46 +812,8 @@ function drawEditorCanvas() {
 }
 
 // ---------- свойства объектов: группы и параметры триггеров ----------
-const EDITOR_EASES = [['linear', 'Равномерно'], ['sineInOut', 'Плавно'], ['bounce', 'Отскок'], ['elastic', 'Пружина'], ['backInOut', 'С замахом']];
-const EDITOR_PARAMS = {
-    target: { label: 'Целевая группа', min: 1, max: 99, step: 1, def: 1 },
-    dx: { label: 'Сдвиг по X, клеток', min: -50, max: 50, step: 1, def: 0 },
-    dy: { label: 'Сдвиг по Y, клеток', min: -11, max: 11, step: 1, def: 0 },
-    dur: { label: 'Длительность, с', min: 0, max: 10, step: 0.1, def: 0.5 },
-    ease: { label: 'Характер движения', options: EDITOR_EASES, def: 'sineInOut' },
-    color: { label: 'Цвет', isColor: true, def: '#22d3ee' },
-    value: { label: 'Значение', min: 0, max: 1, step: 0.05 },
-    w: { label: 'Ширина, клеток', min: 1, max: 48, step: 1, def: 1 },
-    h: { label: 'Высота, клеток', min: 1, max: 12, step: 1, def: 1 }
-};
 const EDITOR_SWATCHES = ['#22d3ee', '#3b82f6', '#a855f7', '#ec4899', '#ef4444', '#fb923c', '#facc15', '#39ff14', '#10b981', '#ffffff', '#475569', '#050814'];
 const MAX_GROUP = 99;
-
-const editorMeta = type => (typeof OBJECT_META === 'object' && OBJECT_META ? OBJECT_META[type] : null);
-
-// Описание параметра: общее, уточнённое диапазонами и подписями из OBJECT_META
-function editorParamSpec(type, name) {
-    const meta = editorMeta(type) || {};
-    const spec = { label: name, step: 1, ...EDITOR_PARAMS[name] };
-    const range = meta.ranges?.[name];
-    const options = meta.options?.[name] || (range && typeof range[0] !== 'number' ? range : null);
-    // Список вариантов: ['a', 'b'] или [['a', 'Подпись'], ...]
-    if (options) spec.options = options.map(o => (Array.isArray(o) ? o : [o, String(o)]));
-    else if (range) [spec.min, spec.max, spec.step = spec.step] = range;
-    if (meta.paramLabels?.[name]) spec.label = meta.paramLabels[name];
-    if (name === 'value' && meta.valueLabel) spec.label = meta.valueLabel;
-    const def = meta.defaults?.[name];
-    spec.def = def !== undefined ? def : spec.def !== undefined ? spec.def : spec.options ? spec.options[0][0] : spec.min ?? 0;
-    if (!spec.options && typeof spec.def === 'string') {
-        if (/^#[0-9a-f]{6}$/i.test(spec.def)) spec.isColor = true;
-        else spec.isText = true;
-    }
-    // Цель 0 — триггер действует на весь уровень (цвет, пульс)
-    if (name === 'target' && spec.def === 0) { spec.min = 0; spec.label = 'Целевая группа (0 — весь уровень)'; }
-    return spec;
-}
-
-const editorParamNames = type => (editorMeta(type)?.params || []).filter(n => n !== 'group');
 
 function editorParamDefaults(type) {
     return Object.fromEntries(editorParamNames(type).map(name => [name, editorParamSpec(type, name).def]).filter(([name, value]) => name !== 'target' || value));
@@ -1090,12 +1091,13 @@ function editorParamField(type, name) {
     const slider = spec.min !== undefined && spec.max !== undefined && name !== 'target'
         ? `<input id="ed_${n}_range" type="range"${attrs} data-input="setEditorProp" data-change="blurEditorProp" data-args="${n}|range" aria-label="${label}" class="ed-range">` : '';
     let extra = '';
+    if (name === 'channel') extra = '<div class="ed-row"><button data-click="openEditorChannel" class="ed-btn">Открыть этот канал в меню цвета</button></div>';
     if (name === 'target') extra = `<div id="edTargetInfo" class="ed-note"></div><div class="ed-row"><button data-click="startEditorPick" data-args="target" class="ed-btn">Указать на поле</button><button data-click="showEditorTarget" class="ed-btn">Показать группу</button></div>`;
     const field = editorStepper(label, `ed_${n}_num`, 0, 'stepEditorProp', 'stepEditorProp', `${n}|`, `<input id="ed_${n}_num" type="number" inputmode="decimal"${attrs} data-change="setEditorProp" data-args="${n}|num" class="ed-input">`);
     return field.replace(/<\/div>$/, `${slider}${extra}</div>`);
 }
 
-const EDITOR_PANELS = [['props', 'Свойства'], ['edit', 'Правка'], ['prefabs', 'Заготовки'], ['groups', 'Группы'], ['layers', 'Слои'], ['stats', 'Сводка']];
+const EDITOR_PANELS = [['props', 'Свойства'], ['colors', 'Цвет'], ['edit', 'Правка'], ['prefabs', 'Заготовки'], ['groups', 'Группы'], ['layers', 'Слои'], ['stats', 'Сводка']];
 
 // Панель перестраивается только при изменении содержимого, иначе ползунок убегал бы из-под пальца
 function renderEditorPanel() {
@@ -1112,8 +1114,12 @@ function renderEditorPanel() {
     const names = type ? editorParamNames(type) : [];
     let body = '', shape = '';
     if (editorPanel === 'props') {
-        shape = `props|${objects.length}|${type}|${names.join()}|${editorPick?.name || ''}`;
+        shape = `props|${objects.length}|${type}|${names.join()}|${editorPick?.name || ''}|${objects.some(canTurn)}`;
         if (shape !== editorPanelShape) body = editorPropsHtml(objects, type, names);
+    } else if (editorPanel === 'colors') {
+        // Значения не входят в форму панели: иначе системный выбор цвета закрывался бы при первом же движении
+        shape = `colors|${objects.length}|${editorColorPart}|${editorChannel}|${Object.entries(editorColors).map(([id, c]) => id + (c.name || '')).join()}|${editorPartTargets('base').length > 0}|${editorPartTargets('detail').length > 0}`;
+        if (shape !== editorPanelShape) body = editorColorsHtml();
     } else {
         body = { edit: editorEditHtml, prefabs: editorPrefabsHtml, groups: editorGroupsHtml, layers: editorLayersHtml, stats: editorStatsHtml }[editorPanel]();
         shape = `${editorPanel}|${body}`;
@@ -1127,6 +1133,7 @@ function renderEditorPanel() {
         panel.scrollTop = sameTab ? scroll : 0;
     }
     if (editorPanel === 'props' && objects.length) syncEditorProps(panel, objects, type, names);
+    if (editorPanel === 'colors') syncEditorColors(panel);
 }
 
 function editorTypeLabel(type) {
@@ -1142,7 +1149,9 @@ function editorPropsHtml(objects, type, names) {
     const mover = type && editorIsMover(objects[0]);
     const title = type ? `${editorTypeLabel(type)}${objects.length > 1 ? `: ${objects.length}` : ''}` : `Объектов: ${objects.length}`;
     return `<div class="ed-title">${escapeEditorText(title)}</div>
+        ${type?.startsWith('trig_') ? `<div class="ed-row">${editorButton('openTriggerHelp', 'Как работает этот триггер', true, type)}</div>` : ''}
         ${names.map(name => editorParamField(type, name)).join('')}
+        ${objects.some(canTurn) ? editorTurnHtml() : ''}
         ${mover ? `<div class="ed-field"><label for="edPreview">Предпросмотр: начало &ndash; конец</label><input id="edPreview" type="range" min="0" max="100" value="100" data-input="scrubEditorPreview" data-change="blurEditorPreview" class="ed-range"><div class="ed-row"><button data-click="playEditorPreview" class="ed-btn">Проиграть</button>${editorHasShift(objects[0]) ? '<button data-click="startEditorPick" data-args="point" class="ed-btn">Точка на поле</button>' : ''}</div></div>` : ''}
         ${editorStepper('Группа объекта (1–99)', 'edGroup', 0, 'stepEditorGroup', 'stepEditorGroup', '', '<input id="edGroup" type="number" inputmode="numeric" min="1" max="99" data-change="setEditorGroup" class="ed-input">')}
         <div class="ed-row"><button data-click="assignFreeGroup" class="ed-btn">Свободная</button><button data-click="clearEditorGroup" class="ed-btn">Без группы</button><button data-click="selectEditorGroup" id="edSelectGroup" class="ed-btn">Выбрать группу</button></div>
@@ -1156,7 +1165,8 @@ function editorEditHtml() {
     return `<div class="ed-title">Выбрано: ${editorSelection.size}</div>
         <div class="ed-row">${editorButton('copyEditorSelection', 'Копировать', has)}${editorButton('cutEditorSelection', 'Вырезать', has)}${editorButton('pasteEditorClipboard', 'Вставить', editorClipboard.length > 0)}${editorButton('duplicateEditorSelection', 'Дублировать', has)}</div>
         <div class="ed-note">В буфере объектов: ${editorClipboard.length}</div>
-        <div class="ed-row">${editorButton('flipEditorSelection', 'Отразить по горизонтали', has, 'x')}${editorButton('flipEditorSelection', 'Отразить по вертикали', has, 'y')}${editorButton('rotateEditorSelection', 'Повернуть на 90°', has)}</div>
+        <div class="ed-row">${editorButton('flipEditorSelection', 'Отразить расстановку по горизонтали', has, 'x')}${editorButton('flipEditorSelection', 'Отразить расстановку по вертикали', has, 'y')}${editorButton('rotateEditorSelection', 'Повернуть расстановку на 90°', has)}</div>
+        <div class="ed-row">${editorButton('turnEditorObjects', 'Объекты: влево 45°', has, -45)}${editorButton('turnEditorObjects', 'Объекты: вправо 45°', has, 45)}${editorButton('openEditorColors', 'Цвет', has)}</div>
         <div class="ed-row">${editorButton('pickEditorType', 'Взять в кисть', has)}${editorButton('selectSameType', 'Выбрать такие же', has)}${editorButton('selectAllEditor', 'Выбрать всё', editorObjects.length > 0)}${editorButton('deleteEditorSelection', 'Удалить', has)}</div>
         <div class="ed-row">${editorButton('replaceSelectionType', `Заменить на: ${escapeEditorText(editorTypeLabel(selectedEditorTool))}`, has)}${editorButton('repeatEditorSelection', 'Размножить вправо', has)}${editorButton('dropEditorSelection', 'Опустить на землю', has)}</div>
         <div class="ed-title">Перейти</div>
@@ -1188,21 +1198,25 @@ function flipEditorSelection(axis) {
     const b = editorExtent(objects);
     pushUndo();
     for (const o of objects) {
+        let pair = null;
         if (axis === 'x') {
             o.x = b.minX + b.maxX - o.x - editorSize(o)[0] + 1;
             if (o.dx) o.dx = clampEditorParam(o, 'dx', -o.dx);
         } else {
             o.y = Math.max(0, Math.min(EDITOR_TOP_Y, b.minY + b.maxY - o.y - Math.floor(editorSize(o)[1]) + 1));
             if (o.dy) o.dy = clampEditorParam(o, 'dy', -o.dy);
-            const pair = FLIP_Y_TYPES.find(p => p.includes(o.type));
+            pair = FLIP_Y_TYPES.find(p => p.includes(o.type));
             if (pair) o.type = pair[pair[0] === o.type ? 1 : 0];
         }
-        if (o.angle) o.angle = -o.angle;
+        // Вместе с расстановкой зеркалится и сам объект. Симметричным слева направо это не нужно
+        if (!canTurn(o) || (axis === 'x' && !o.rot && SYMMETRIC_X.test(o.type))) continue;
+        if (pair) setOrientation(o, 360 - (o.rot || 0), o.flipX, o.flipY);
+        else flipObject(o, axis);
     }
     commitEditor();
 }
 
-// Поворот расстановки по часовой стрелке; сами объекты своего вида не меняют
+// Поворот расстановки по часовой стрелке вместе с самими объектами
 function rotateEditorSelection() {
     const objects = [...editorSelection];
     if (!objects.length) return;
@@ -1221,9 +1235,345 @@ function rotateEditorSelection() {
             o.dx = clampEditorParam(o, 'dx', my);
             o.dy = clampEditorParam(o, 'dy', -mx);
         }
+        if (canTurn(o)) setOrientation(o, (o.rot || 0) + 90, o.flipX, o.flipY);
     }
     revealEditorObjects(objects);
     commitEditor();
+}
+
+// ---------- поворот и отражение самих объектов ----------
+const SYMMETRIC_X = /^(spike|saw|orb_(?!dash)|pad_|coin$|portal_|speed_|grav_|size_|tp_)/;
+const canTurn = o => !o.type.startsWith('trig_');
+
+// Записывает поворот в простейшем виде: два отражения сразу — это поворот на 180°
+function setOrientation(o, rot, flipX, flipY) {
+    if (flipX && flipY) { flipX = flipY = false; rot += 180; }
+    rot = ((rot % 360) + 360) % 360;
+    for (const [key, value] of [['rot', rot], ['flipX', !!flipX], ['flipY', !!flipY]]) {
+        if (value) o[key] = value;
+        else delete o[key];
+    }
+}
+
+// Отражение на экране: зеркало меняет направление уже имеющегося поворота
+function flipObject(o, axis) {
+    setOrientation(o, -(o.rot || 0), axis === 'x' ? !o.flipX : o.flipX, axis === 'y' ? !o.flipY : o.flipY);
+}
+
+function changeOrientation(apply) {
+    const objects = [...editorSelection].filter(canTurn);
+    if (!objects.length) return showToast('Выделите объект: триггеры не поворачиваются');
+    pushUndo();
+    objects.forEach(apply);
+    commitEditor();
+}
+
+// Каждый объект крутится на своём месте; положительный угол — по часовой стрелке
+function turnEditorObjects(degrees) {
+    changeOrientation(o => setOrientation(o, (o.rot || 0) + Number(degrees), o.flipX, o.flipY));
+}
+
+function flipEditorObjects(axis) {
+    changeOrientation(o => flipObject(o, axis));
+}
+
+function resetEditorOrientation() {
+    changeOrientation(o => setOrientation(o, 0, false, false));
+}
+
+// Честно о том, что поворот делает со столкновением
+function editorTurnNote(type) {
+    if (type.startsWith('spike')) return 'Зона гибели поворачивается вместе с шипом, в том числе на 45°.';
+    if (type === 'slope_45' || type === 'block_slab') return 'Столкновение поворачивается шагами по 90°. Лишние 45° меняют только вид.';
+    if (type.startsWith('block_')) return 'Квадратный блок сталкивается всегда одинаково: поворот на 45° меняет только вид.';
+    if (type.startsWith('saw')) return 'Пила круглая: меняется только вид (отражение крутит её в другую сторону).';
+    if (type.startsWith('pad_')) return 'Зона батута поворачивается; перевёрнутый вверх ногами гравибатут действует наоборот.';
+    if (type.startsWith('orb_dash')) return 'Dash-орб несёт туда, куда смотрит черта, но не круче примерно 60°.';
+    if (colorParts(type) === 1) return 'Декор ни с чем не сталкивается: поворот чисто визуальный.';
+    return 'Поворот только визуальный: зона касания не меняется.';
+}
+
+function editorTurnText(objects) {
+    if (!objects.length) return '';
+    const first = objects[0];
+    const same = key => objects.every(o => (o[key] || 0) === (first[key] || 0));
+    const angle = same('rot') ? `${first.rot || 0}°` : 'разный';
+    const mirror = same('flipX') && same('flipY') ? [first.flipX && 'зеркально по горизонтали', first.flipY && 'зеркально по вертикали'].filter(Boolean).join(', ') : 'отражения разные';
+    const notes = [...new Set(objects.map(o => editorTurnNote(o.type)))];
+    return `Угол: ${angle}${mirror ? `, ${mirror}` : ''}. ${notes.length > 2 ? 'Блоки на 45° меняют только вид; шипы поворачиваются вместе с зоной гибели.' : notes.join(' ')}`;
+}
+
+function editorTurnHtml() {
+    return `<div class="ed-title">Поворот и отражение</div>
+        <div class="ed-row ed-turn">${editorButton('turnEditorObjects', 'Влево 90°', true, -90)}${editorButton('turnEditorObjects', 'Влево 45°', true, -45)}${editorButton('turnEditorObjects', 'Вправо 45°', true, 45)}${editorButton('turnEditorObjects', 'Вправо 90°', true, 90)}</div>
+        <div class="ed-row">${editorButton('flipEditorObjects', 'Зеркало по горизонтали', true, 'x')}${editorButton('flipEditorObjects', 'Зеркало по вертикали', true, 'y')}${editorButton('resetEditorOrientation', 'Ровно')}</div>
+        <div id="edTurnInfo" class="ed-note"></div>`;
+}
+
+// ---------- цвета ----------
+const EDITOR_COLOR_SWATCHES = ['#ffffff', '#cbd5e1', '#64748b', '#050814', '#ef4444', '#fb923c', '#facc15', '#a3e635', '#39ff14', '#10b981', '#2dd4bf', '#22d3ee', '#3b82f6', '#6366f1', '#a855f7', '#d946ef', '#ec4899', '#fb7185'];
+const isHexColor = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const editorPaint = () => Object.fromEntries(Object.entries(editorColors).map(([id, c]) => [id, c.color]));
+const editorPartTargets = part => [...editorSelection].filter(o => colorParts(o.type) >= (part === 'detail' ? 2 : 1));
+
+function openEditorColors() {
+    showEditorPanel('colors');
+}
+
+// Из параметров цветового триггера сразу к его каналу
+function openEditorChannel() {
+    const trigger = [...editorSelection][0];
+    if (!trigger) return;
+    const id = editorParam(trigger, 'channel');
+    if (!editorColors[id]) {
+        pushUndo();
+        editorColors[id] = { color: '#ffffff' };
+        saveEditorDraft();
+    }
+    editorChannel = id;
+    showEditorPanel('colors');
+}
+
+function setEditorColorPart(part) {
+    editorColorPart = part === 'detail' ? 'detail' : 'base';
+    updateEditorUi();
+    drawEditorCanvas();
+}
+
+function paintObject(o, part, value) {
+    if (value === null || value === undefined) delete o[part];
+    else o[part] = value;
+    // Прежнее поле цвета декора заменяется основой
+    if (part === 'base' && colorParts(o.type) === 1) delete o.color;
+}
+
+// value: номер канала, '#rrggbb' или null (вид по умолчанию). series — непрерывное изменение одним шагом отмены
+function applyEditorColor(value, series = false) {
+    if (typeof value === 'string') value = value.toLowerCase();
+    if (value !== null && !isHexColor(value) && !(Number.isInteger(value) && value >= 1 && value <= LevelFormat.MAX_CHANNEL)) return updateEditorUi();
+    const objects = editorPartTargets(editorColorPart);
+    if (!objects.length) return showToast(editorSelection.size ? 'У декора есть только основа, а триггеры не красятся' : 'Сначала выделите объекты');
+    if (series) beginEditorEdit(`paint:${editorColorPart}`);
+    else pushUndo();
+    if (typeof value === 'number' && !editorColors[value]) editorColors[value] = { color: '#ffffff' };
+    for (const o of objects) paintObject(o, editorColorPart, value);
+    commitEditor();
+}
+
+function setEditorDirectColor() {
+    applyEditorColor(document.getElementById('edColorDirect').value, true);
+}
+
+function setEditorDirectHex() {
+    const input = document.getElementById('edColorHex');
+    const text = input.value.trim();
+    input.blur?.();
+    applyEditorColor(text.startsWith('#') ? text : `#${text}`);
+}
+
+function blurEditorColor(id) {
+    document.getElementById(id)?.blur?.();
+}
+
+function resetEditorColor() {
+    applyEditorColor(null);
+}
+
+function addEditorChannel() {
+    let id = 1;
+    while (editorColors[id]) id++;
+    if (id > LevelFormat.MAX_CHANNEL) return showToast('Все 99 каналов уже заняты');
+    pushUndo();
+    editorColors[id] = { color: EDITOR_COLOR_SWATCHES[(id * 5 + 6) % EDITOR_COLOR_SWATCHES.length] };
+    editorChannel = id;
+    commitEditor();
+}
+
+function editEditorChannel(id) {
+    editorChannel = editorChannel === id ? null : id;
+    updateEditorUi();
+    drawEditorCanvas();
+}
+
+function setChannelColor(color, series = false) {
+    const channel = editorColors[editorChannel];
+    if (!channel || !isHexColor(color)) return updateEditorUi();
+    if (channel.color === color.toLowerCase()) return updateEditorUi();
+    if (series) beginEditorEdit(`channel:${editorChannel}`);
+    else pushUndo();
+    editorColors[editorChannel] = { ...channel, color: color.toLowerCase() };
+    commitEditor();
+}
+
+function setChannelPicker() {
+    setChannelColor(document.getElementById('edChannelColor').value, true);
+}
+
+function setChannelHex() {
+    const input = document.getElementById('edChannelHex');
+    const text = input.value.trim();
+    input.blur?.();
+    setChannelColor(text.startsWith('#') ? text : `#${text}`);
+}
+
+function renameEditorChannel() {
+    const channel = editorColors[editorChannel];
+    if (!channel) return;
+    const name = window.prompt(`Название канала ${editorChannel}`, channel.name || '');
+    if (name === null) return;
+    pushUndo();
+    if (name.trim()) editorColors[editorChannel] = { color: channel.color, name: name.trim().slice(0, 24) };
+    else editorColors[editorChannel] = { color: channel.color };
+    commitEditor();
+}
+
+// Объекты удаляемого канала сохраняют его цвет напрямую
+function deleteEditorChannel() {
+    const id = editorChannel, channel = editorColors[id];
+    if (!channel || !window.confirm(`Удалить канал ${id}? Объекты на нём сохранят нынешний цвет.`)) return;
+    pushUndo();
+    for (const o of editorObjects) for (const part of ['base', 'detail']) if (o[part] === id) o[part] = channel.color;
+    delete editorColors[id];
+    editorChannel = null;
+    commitEditor();
+}
+
+function selectChannelObjects(id) {
+    const objects = editorObjects.filter(o => (o.base === id || o.detail === id) && isEditable(o));
+    if (!objects.length) return showToast('На этом канале пока нет доступных объектов');
+    editorMode = 'select';
+    editorSelection = new Set(objects);
+    lastEditKey = null;
+    updateEditorUi();
+    revealEditorObjects(objects);
+    drawEditorCanvas();
+}
+
+// Копирует оба цвета первого выделенного объекта
+function copyEditorColor() {
+    const source = editorObjects.find(o => editorSelection.has(o) && colorParts(o.type));
+    if (!source) return showToast('Сначала выделите объект, с которого брать цвет');
+    editorColorClip = { base: source.base ?? (colorParts(source.type) === 1 ? source.color : undefined), detail: source.detail };
+    showToast('Цвет скопирован');
+    updateEditorUi();
+}
+
+function copyChannelColor() {
+    if (!editorColors[editorChannel]) return;
+    editorColorClip = { hex: editorColors[editorChannel].color };
+    showToast('Цвет канала скопирован');
+    updateEditorUi();
+}
+
+function pasteEditorColor() {
+    const clip = editorColorClip;
+    if (!clip) return showToast('Сначала скопируйте цвет');
+    if (clip.hex) return applyEditorColor(clip.hex);
+    const objects = editorPartTargets('base');
+    if (!objects.length) return showToast('Сначала выделите объекты');
+    pushUndo();
+    for (const value of [clip.base, clip.detail]) if (typeof value === 'number' && !editorColors[value]) editorColors[value] = { color: '#ffffff' };
+    for (const o of objects) {
+        paintObject(o, 'base', clip.base);
+        if (colorParts(o.type) === 2) paintObject(o, 'detail', clip.detail);
+    }
+    commitEditor();
+}
+
+function pasteChannelColor() {
+    const clip = editorColorClip;
+    if (!clip) return showToast('Сначала скопируйте цвет');
+    const value = clip.hex ?? clip[editorColorPart] ?? clip.base;
+    const color = typeof value === 'number' ? editorColors[value]?.color : value;
+    if (!color) return showToast('В буфере вид по умолчанию: копировать нечего');
+    setChannelColor(color);
+}
+
+const colorGrid = action => `<div class="ed-swatches">${EDITOR_COLOR_SWATCHES.map(c => `<button data-click="${action}" data-args="${c}" data-color="${c}" aria-label="${c}"></button>`).join('')}</div>`;
+
+function editorColorsHtml() {
+    const part = editorColorPart;
+    const can = editorPartTargets(part).length > 0;
+    const channels = Object.keys(editorColors).map(Number).sort((a, b) => a - b);
+    const open = editorColors[editorChannel] ? editorChannel : null;
+    return `<div class="ed-title">Цвет объектов: выбрано ${editorSelection.size}</div>
+        <div class="ed-row ed-parts">${[['base', 'База'], ['detail', 'Деталь']].map(([id, t]) => `<button data-click="setEditorColorPart" data-args="${id}" class="ed-btn${part === id ? ' ed-on' : ''}" aria-pressed="${part === id}">${t}</button>`).join('')}</div>
+        <div id="edColorInfo" class="ed-note"></div>
+        <div class="ed-field"><label for="edColorDirect">Прямой цвет выделенного</label>
+            <div class="ed-color-row"><input id="edColorDirect" type="color" data-input="setEditorDirectColor" data-change="blurEditorColor" data-args="edColorDirect" class="ed-input ed-color"${can ? '' : ' disabled'}><input id="edColorHex" type="text" maxlength="7" spellcheck="false" aria-label="Цвет в виде #rrggbb" data-change="setEditorDirectHex" class="ed-input"${can ? '' : ' disabled'}></div>
+            ${colorGrid('applyEditorColor')}</div>
+        <div class="ed-row">${editorButton('copyEditorColor', 'Копировать цвет', editorSelection.size > 0)}${editorButton('pasteEditorColor', 'Вставить цвет', editorSelection.size > 0)}${editorButton('resetEditorColor', 'По умолчанию', can)}</div>
+        <div class="ed-title">Каналы уровня</div>
+        <div class="ed-note">Все объекты на канале перекрашиваются вместе, а триггеры «Цвет канала», «Пульс» и «Радуга» меняют его по ходу уровня.</div>
+        ${channels.map(id => `<div class="ed-item ed-channel"><button data-click="editEditorChannel" data-args="${id}" class="ed-btn ed-chip${id === open ? ' ed-on' : ''}"><i data-channel="${id}"></i>${id}${editorColors[id].name ? `. ${escapeEditorText(editorColors[id].name)}` : ''} <small data-count="${id}"></small></button><div class="ed-row">${editorButton('applyEditorColor', 'Назначить', can, id)}${editorButton('selectChannelObjects', 'Объекты', true, id)}</div></div>`).join('')}
+        <div class="ed-row">${editorButton('addEditorChannel', 'Новый канал', channels.length < LevelFormat.MAX_CHANNEL)}</div>
+        ${open ? `<div class="ed-title">Канал ${open}</div>
+        <div class="ed-field"><div class="ed-color-row"><input id="edChannelColor" type="color" data-input="setChannelPicker" data-change="blurEditorColor" data-args="edChannelColor" aria-label="Цвет канала" class="ed-input ed-color"><input id="edChannelHex" type="text" maxlength="7" spellcheck="false" aria-label="Цвет канала в виде #rrggbb" data-change="setChannelHex" class="ed-input"></div>
+            ${colorGrid('setChannelColor')}</div>
+        <div class="ed-row">${editorButton('copyChannelColor', 'Копировать')}${editorButton('pasteChannelColor', 'Вставить')}${editorButton('renameEditorChannel', 'Имя')}${editorButton('deleteEditorChannel', 'Удалить канал')}</div>` : ''}`;
+}
+
+function syncEditorColors(panel) {
+    const objects = editorPartTargets(editorColorPart);
+    const first = objects[0]?.[editorColorPart] ?? (editorColorPart === 'base' && objects[0] && colorParts(objects[0].type) === 1 ? objects[0].color : undefined);
+    const mixed = objects.some(o => (o[editorColorPart] ?? (editorColorPart === 'base' && colorParts(o.type) === 1 ? o.color : undefined)) !== first);
+    const hex = typeof first === 'number' ? editorColors[first]?.color : first;
+    const info = document.getElementById('edColorInfo');
+    if (info) {
+        info.textContent = !editorSelection.size ? 'Выделите объекты на поле, чтобы покрасить их.'
+            : !objects.length ? (editorColorPart === 'detail' ? 'У декора без столкновений есть только основа.' : 'Триггеры не красятся.')
+            : mixed ? 'Сейчас: разные цвета.'
+            : first === undefined ? 'Сейчас: вид по умолчанию.'
+            : typeof first === 'number' ? `Сейчас: канал ${first}.` : `Сейчас: прямой цвет ${first}.`;
+    }
+    const put = (id, value) => {
+        const el = document.getElementById(id);
+        if (el && el !== document.activeElement) el.value = value;
+    };
+    put('edColorDirect', !mixed && isHexColor(hex) ? hex : '#ffffff');
+    put('edColorHex', !mixed && isHexColor(hex) ? hex : '');
+    put('edChannelColor', editorColors[editorChannel]?.color || '#ffffff');
+    put('edChannelHex', editorColors[editorChannel]?.color || '');
+    for (const b of panel.querySelectorAll('[data-color]')) b.style.background = b.dataset.color;
+    for (const i of panel.querySelectorAll('[data-channel]')) i.style.background = editorColors[i.dataset.channel]?.color || '#ffffff';
+    for (const el of panel.querySelectorAll('[data-count]')) {
+        const id = Number(el.dataset.count);
+        el.textContent = String(editorObjects.filter(o => o.base === id || o.detail === id).length);
+    }
+}
+
+// Каналы, на которые ссылаются объекты и триггеры, с их нынешними цветами
+function editorChannelsOf(objects) {
+    const out = {};
+    for (const o of objects) {
+        for (const id of [o.base, o.detail, editorMeta(o.type)?.params.includes('channel') ? editorParam(o, 'channel') : null]) {
+            if (typeof id === 'number' && editorColors[id]) out[id] = { ...editorColors[id] };
+        }
+    }
+    return out;
+}
+
+// Каналы вставляемых объектов: свободные номера занимаются, занятые другим цветом получают новый номер
+function mergeEditorChannels(copies, colors) {
+    const map = new Map();
+    for (const [key, channel] of Object.entries(colors || {})) {
+        const id = Number(key);
+        if (!editorColors[id]) editorColors[id] = { ...channel };
+        else if (editorColors[id].color !== channel.color) {
+            let next = Object.keys(editorColors).map(Number).find(n => editorColors[n].color === channel.color && !colors[n]);
+            if (!next) {
+                for (next = 1; next <= LevelFormat.MAX_CHANNEL && (editorColors[next] || colors[next]); next++);
+                if (next > LevelFormat.MAX_CHANNEL) continue;
+                editorColors[next] = { ...channel };
+            }
+            map.set(id, next);
+        }
+    }
+    if (!map.size) return;
+    for (const o of copies) {
+        for (const part of ['base', 'detail']) if (map.has(o[part])) o[part] = map.get(o[part]);
+        if (editorMeta(o.type)?.params.includes('channel') && map.has(editorParam(o, 'channel'))) o.channel = map.get(editorParam(o, 'channel'));
+    }
 }
 
 // «Пипетка»: тип и свойства выделенного объекта переходят в кисть
@@ -1250,10 +1600,14 @@ function replaceSelectionType() {
     if (!objects.length) return showToast('Выделите объекты другого типа');
     if (selectedEditorTool === 'coin' && editorObjects.filter(o => o.type === 'coin').length + objects.length > LevelFormat.MAX_COINS) return showToast(`В уровне не больше ${LevelFormat.MAX_COINS} монет`);
     pushUndo();
-    const params = ['color', 'target', 'dx', 'dy', 'dur', 'ease', 'value', 'w', 'h'];
+    const params = ['color', 'target', 'dx', 'dy', 'dur', 'ease', 'value', 'w', 'h', 'channel'];
+    const parts = colorParts(selectedEditorTool);
     for (const o of objects) {
         for (const key of params) delete o[key];
         Object.assign(o, editorParamDefaults(selectedEditorTool), { type: selectedEditorTool });
+        // Цвета и поворот остаются, насколько новый тип их понимает
+        if (parts < 2) delete o.detail;
+        if (!parts) { delete o.base; setOrientation(o, 0, false, false); }
     }
     commitEditor();
 }
@@ -1321,6 +1675,10 @@ const BUILTIN_PREFABS = [
     ['Вращающийся крест', () => [{ x: 0, y: 5, type: 'trig_rotate', target: 2, value: 360, dur: 3, ease: 'linear' }, ...row(8, 5, 3, 'block_circuit', { group: 2 }), { x: 9, y: 4, type: 'block_circuit', group: 2 }, { x: 9, y: 6, type: 'block_circuit', group: 2 }]],
     ['Исчезающий декор', () => [{ x: 0, y: 5, type: 'trig_alpha', target: 3, value: 0, dur: 1 }, ...row(6, 6, 5, 'deco_block', { group: 3 })]],
     ['Вспышка и тряска', () => [{ x: 0, y: 6, type: 'trig_flash' }, { x: 0, y: 7, type: 'trig_shake' }, { x: 0, y: 8, type: 'trig_pulse' }]],
+    ['Белая стена с неоном', () => [...row(0, 3, 5, 'block_white'), ...row(0, 2, 5, 'block_neon_bar', { detail: 1 }), ...row(0, 4, 5, 'block_neon_bar', { detail: 1 })], { 1: { color: '#22d3ee', name: 'Неон' } }],
+    ['Дышащий цвет', () => [{ x: 0, y: 6, type: 'trig_chpulse', channel: 2, color: '#facc15', value: 4, dur: 4 }, ...row(2, 1, 6, 'block_neon_fill', { base: 2 })], { 2: { color: '#ec4899', name: 'Заливка' } }],
+    ['Волна из блоков', () => [{ x: 0, y: 8, type: 'trig_wave', target: 4, dy: 1, dur: 1, value: 3 }, ...row(6, 6, 7, 'block_neon', { group: 4 })]],
+    ['Крутящиеся шипы', () => [{ x: 0, y: 8, type: 'trig_spin', target: 5, value: 1, dur: 5 }, ...[6, 10, 14].map(x => ({ x, y: 3, type: 'spike', group: 5 }))]],
     ['Подъёмная платформа', () => [{ x: 0, y: 4, type: 'trig_move', target: 1, dx: 0, dy: 2, dur: 1, ease: 'sineInOut' }, ...row(5, 0, 4, 'block_circuit', { group: 1 })]]
 ].filter(([, build]) => build().every(o => LevelFormat.TYPES.includes(o.type)));
 
@@ -1329,8 +1687,8 @@ function readEditorPrefabs() {
     if (!Array.isArray(stored)) return [];
     return stored.flatMap(p => {
         try {
-            const { objects } = LevelFormat.validate({ name: p.name, length: LevelFormat.MAX_LENGTH, objects: p.objects });
-            return [{ name: LevelFormat.cleanName(p.name), objects }];
+            const { objects, colors } = LevelFormat.validate({ name: p.name, length: LevelFormat.MAX_LENGTH, objects: p.objects, colors: p.colors });
+            return [{ name: LevelFormat.cleanName(p.name), objects, ...(colors ? { colors } : {}) }];
         } catch (e) { return []; }
     });
 }
@@ -1352,12 +1710,13 @@ function saveEditorPrefab() {
     const name = window.prompt('Название заготовки', `Моя заготовка ${list.length + 1}`)?.trim();
     if (!name) return;
     const left = editorBounds(objects).minX;
-    const prefab = { name: LevelFormat.cleanName(name), objects: objects.map(o => ({ ...o, x: o.x - left })) };
+    const colors = editorChannelsOf(objects);
+    const prefab = { name: LevelFormat.cleanName(name), objects: objects.map(o => ({ ...o, x: o.x - left })), ...(Object.keys(colors).length ? { colors } : {}) };
     if (writeEditorPrefabs([prefab, ...list.filter(p => p.name !== prefab.name)].slice(0, 60))) showToast(`Заготовка «${prefab.name}» сохранена`);
     updateEditorUi();
 }
 
-function placeEditorPrefab(objects) {
+function placeEditorPrefab(objects, colors) {
     const copies = JSON.parse(JSON.stringify(objects));
     const b = editorBounds(copies);
     const start = editorCamX + Math.max(0, Math.floor((editorColumns() - (b.maxX - b.minX + 1)) / 2));
@@ -1367,16 +1726,16 @@ function placeEditorPrefab(objects) {
         setObjectLayer(o, editorLayer);
     }
     editorPanel = null; // чтобы сразу было видно и можно двигать
-    if (!insertEditorCopies(copies, true)) updateEditorUi();
+    if (!insertEditorCopies(copies, true, colors)) updateEditorUi();
 }
 
 function insertEditorPrefab(index) {
     const prefab = readEditorPrefabs()[index];
-    if (prefab) placeEditorPrefab(prefab.objects);
+    if (prefab) placeEditorPrefab(prefab.objects, prefab.colors);
 }
 
 function insertBuiltinPrefab(index) {
-    if (BUILTIN_PREFABS[index]) placeEditorPrefab(BUILTIN_PREFABS[index][1]());
+    if (BUILTIN_PREFABS[index]) placeEditorPrefab(BUILTIN_PREFABS[index][1](), BUILTIN_PREFABS[index][2]);
 }
 
 function renameEditorPrefab(index) {
@@ -1595,6 +1954,8 @@ function syncEditorProps(panel, objects, type, names) {
             b.classList.toggle('ed-on', !mixed && b.dataset.color === String(value).toLowerCase());
         }
     }
+    const turnInfo = document.getElementById('edTurnInfo');
+    if (turnInfo) turnInfo.textContent = editorTurnText(objects.filter(canTurn));
     const group = first?.group || 0;
     const mixed = objects.some(o => (o.group || 0) !== group);
     put('edGroup', group || '', mixed);
@@ -1719,7 +2080,7 @@ function editorCellAt(clientX, clientY) {
 // Объект в клетке; высокие порталы ловятся и по верхней половине. Выделенный важнее лежащего под ним.
 function editorObjectAt({ gx, gy }) {
     const find = test => editorObjects.findLast(o => test(o) && editorSelection.has(o)) || editorObjects.findLast(o => test(o) && isEditable(o));
-    const covers = o => { const [w, h] = editorSize(o); return gx >= o.x && gx < o.x + w && gy >= o.y && gy < o.y + h; };
+    const covers = o => { const [dx, dy, w, h] = editorBox(o); return gx + 0.5 >= o.x + dx && gx + 0.5 < o.x + dx + w && gy + 0.5 >= o.y + dy && gy + 0.5 < o.y + dy + h; };
     return find(o => o.x === gx && o.y === gy) || find(o => o.x === gx && o.y === gy - 1 && isTallType(o.type)) || find(covers) || null;
 }
 
@@ -2050,7 +2411,7 @@ function onEditorKey(e) {
         Digit0: () => zoomEditor(0), Numpad0: () => zoomEditor(0),
         Home: () => jumpEditorTo('start'), End: () => jumpEditorTo('end'),
         PageUp: () => scrollEditor(-20), PageDown: () => scrollEditor(20),
-        KeyH: openEditorHelp, Slash: openEditorHelp, KeyT: testEditorLevel, KeyP: toggleEditorProps, KeyI: pickEditorType, KeyF: () => flipEditorSelection(e.shiftKey ? 'y' : 'x'), KeyR: rotateEditorSelection, KeyG: cycleEditorBrush,
+        KeyH: openEditorHelp, Slash: openEditorHelp, KeyT: testEditorLevel, KeyP: toggleEditorProps, KeyI: pickEditorType, KeyF: () => flipEditorSelection(e.shiftKey ? 'y' : 'x'), KeyR: rotateEditorSelection, KeyG: cycleEditorBrush, KeyQ: () => turnEditorObjects(e.shiftKey ? -45 : -90), KeyW: () => turnEditorObjects(e.shiftKey ? 45 : 90), KeyC: () => (editorPanel === 'colors' ? closeEditorPanel() : openEditorColors()),
         Space: () => { editorSpaceHeld = true; },
         Escape: !settings.classList.contains('hidden') ? toggleEditorSettings : editorPick ? cancelEditorPick : editorPanel ? closeEditorPanel : editorSelection.size ? deselectEditor : null
     }[code];
@@ -2114,6 +2475,7 @@ function buildCurrentEditorLevelObj() {
         diff: 'Custom',
         stars: 0,
         length: Math.min(LevelFormat.MAX_LENGTH, Math.max(80, editorLength, ...editorObjects.map(o => o.x + 10))),
+        ...(Object.keys(editorColors).length ? { colors: JSON.parse(JSON.stringify(editorColors)) } : {}),
         objects: JSON.parse(JSON.stringify(editorObjects))
     };
 }
@@ -2179,6 +2541,7 @@ function editSavedById(id) {
     editorBpm = found.bpm || editorBpm;
     editorCamY = 0;
     resetEditorHistory();
+    editorColors = LevelFormat.cleanColors(found.colors) || {};
     editorGroupNames = cleanGroupNames(readStored('nd22_editor_meta')?.[found.id]);
     document.getElementById('editorBpmSelect').value = String(editorBpm);
     setEditorThemeValue(found.theme);

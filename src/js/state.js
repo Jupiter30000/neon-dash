@@ -7,13 +7,55 @@ const ctx = canvas.getContext('2d');
 const editorCanvas = document.getElementById('editorCanvas');
 const ectx = editorCanvas ? editorCanvas.getContext('2d') : null;
 
+// Настройки экрана «Настройки»: частота кадров, качество картинки и громкость. Физики не касаются
+const SETTINGS_STORE = 'nd22_settings';
+// Ступени качества сверху вниз: по ним ходит «Авто»; первая, третья и последняя — готовые пресеты
+const QUALITY_LEVELS = [
+    { shadows: true, glow: true, particles: true, deco: 1, scale: 1 },
+    { shadows: true, glow: true, particles: true, deco: 1, scale: 0.8 },
+    { shadows: true, glow: false, particles: true, deco: 0.6, scale: 0.8 },
+    { shadows: false, glow: false, particles: true, deco: 0.3, scale: 0.65 },
+    { shadows: false, glow: false, particles: false, deco: 0, scale: 0.55 }
+];
+const GFX_DEFAULTS = { fpsCap: 0, auto: true, level: 0, ...QUALITY_LEVELS[0], music: 1, sfx: 1 };
+
+function cleanSettings(saved) {
+    const out = { ...GFX_DEFAULTS }, v = saved && typeof saved === 'object' ? saved : {};
+    // 0 — как у экрана, -1 — без лимита, иначе число кадров в секунду (верхней границы нет)
+    if (Number.isFinite(v.fpsCap)) out.fpsCap = v.fpsCap <= 0 ? (v.fpsCap < 0 ? -1 : 0) : Math.max(1, Math.round(v.fpsCap));
+    for (const key of ['auto', 'shadows', 'glow', 'particles']) if (typeof v[key] === 'boolean') out[key] = v[key];
+    for (const [key, min] of [['deco', 0], ['scale', 0.5], ['music', 0], ['sfx', 0]]) if (Number.isFinite(v[key])) out[key] = Math.max(min, Math.min(1, v[key]));
+    if (Number.isInteger(v.level)) out.level = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, v.level));
+    if (out.auto) Object.assign(out, QUALITY_LEVELS[out.level]);
+    return out;
+}
+
+const gfx = cleanSettings((() => {
+    try { return JSON.parse(localStorage.getItem(SETTINGS_STORE) || 'null'); } catch (e) { return null; }
+})());
+
+// Частицы выключает и Mega Hack, и слабое качество картинки
+const particlesHidden = () => mhState.noParticles || !gfx.particles;
+
+function saveGfx() {
+    try { localStorage.setItem(SETTINGS_STORE, JSON.stringify(gfx)); return true; } catch (e) { return false; }
+}
+
+function setQualityLevel(level) {
+    const before = gfx.scale;
+    gfx.level = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, level));
+    Object.assign(gfx, QUALITY_LEVELS[gfx.level]);
+    if (gfx.scale !== before) resizeMainCanvas();
+    saveGfx();
+}
+
 let viewW = 0;
 let viewH = 0;
 
 function resizeMainCanvas() {
     viewW = window.innerWidth;
     viewH = window.innerHeight;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1) * gfx.scale;
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -78,14 +120,14 @@ let garageCategory = 'cube';
 let hubSubTab = 'mappacks';
 
 let toastTimer = null;
-function showToast(msg) {
+function showToast(msg, duration) {
     const box = document.getElementById('toastBox');
     if (!box) return;
     box.textContent = msg;
     box.style.opacity = '1';
     clearTimeout(toastTimer);
     // Длинное сообщение с наградами нужно успеть прочитать
-    toastTimer = setTimeout(() => { box.style.opacity = '0'; }, Math.min(6000, 2400 + Math.max(0, msg.length - 40) * 45));
+    toastTimer = setTimeout(() => { box.style.opacity = '0'; }, duration || Math.min(6000, 2400 + Math.max(0, msg.length - 40) * 45));
 }
 
 // Возвращает false, если браузер не дал записать: тогда нельзя говорить игроку «сохранено»

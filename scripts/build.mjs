@@ -24,7 +24,10 @@ const replaceIn = (file, map) => {
     for (const [k, v] of Object.entries(map)) text = text.replaceAll(k, v);
     fs.writeFileSync(file, text);
 };
-fs.copyFileSync(at('src/index.html'), path.join(dist, 'index.html'));
+// Главный файл игры можно переименовать в «запускатель.html»: в сборке он всё равно станет index.html
+const entry = ['src/index.html', 'src/запускатель.html'].map(f => at(f)).find(f => fs.existsSync(f));
+if (!entry) throw new Error('Не найден главный файл: src/index.html или src/запускатель.html');
+fs.copyFileSync(entry, path.join(dist, 'index.html'));
 replaceIn(path.join(dist, 'index.html'), { __SITE_URL__: siteUrl });
 replaceIn(path.join(dist, 'js/config.js'), { __REPO__: repo });
 

@@ -78,12 +78,12 @@ function buildStage(level) {
         if (o.type.startsWith('trig_')) {
             if (!triggers.has(o.type)) triggers.set(o.type, []);
             triggers.get(o.type).push(o);
-        } else if (o.type.startsWith('block_') && !o.rig && !/_(move|drop|rise)$/.test(o.type)) solid.add(o.x + ',' + o.y);
+        } else if (isSolidSquare(o)) solid.add(o.x + ',' + o.y);
     }
     for (const list of triggers.values()) list.sort((a, b) => a.x - b.x);
     // Неоновая кромка только на открытых гранях: толща стены темнее и не рябит
     for (const o of level.objects) {
-        if (!solid.has(o.x + ',' + o.y) || o.rig) { delete o.edges; continue; }
+        if (!solid.has(o.x + ',' + o.y) || !isSolidSquare(o)) { delete o.edges; continue; }
         o.edges = (solid.has(o.x + ',' + (o.y + 1)) ? 0 : 1) | (solid.has((o.x + 1) + ',' + o.y) ? 0 : 2)
             | (o.y === 0 || solid.has(o.x + ',' + (o.y - 1)) ? 0 : 4) | (solid.has((o.x - 1) + ',' + o.y) ? 0 : 8);
     }
@@ -97,8 +97,26 @@ function buildStage(level) {
     const layers = [[], [], []];
     for (const o of level.deco || []) layers[Math.max(0, Math.min(2, o.depth ?? (o.type.startsWith('decor_') ? 1 : 0)))].push(o);
     for (const list of layers) list.sort((a, b) => a.x - b.x);
-    return { triggers, layers, columns, objects: level.objects.filter(o => !o.type.startsWith('trig_')) };
+    const objects = level.objects.filter(o => !o.type.startsWith('trig_'));
+    // В уровне тысячи объектов, а в кадре сотня: неподвижные лежат по возрастанию x, движущиеся проверяются всегда
+    const still = [], moving = [];
+    objects.forEach((o, i) => (o.dyn || o.type === 'saw_orbit' ? moving : still).push(i));
+    still.sort((a, b) => objects[a].x - objects[b].x);
+    return { triggers, layers, columns, objects, still, moving, paint: paintTimeline(level.colors, level.objects) };
 }
+
+// Объекты от from до to и все движущиеся, в порядке уровня (от него зависит, кто кого перекрывает)
+function objectsBetween(stage, from, to) {
+    const { objects, still } = stage;
+    let lo = 0, hi = still.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (objects[still[mid]].x < from) lo = mid + 1; else hi = mid; }
+    const picked = stage.moving.slice();
+    for (let i = lo; i < still.length && objects[still[i]].x <= to; i++) picked.push(still[i]);
+    return picked.sort((a, b) => a - b).map(i => objects[i]);
+}
+
+// Целый квадрат на своём месте: только такие сливаются в стену с общими кромками
+const isSolidSquare = o => o.type.startsWith('block_') && o.type !== 'block_slab' && !o.rig && !(o.rot % 90) && !/_(move|drop|rise)$/.test(o.type);
 
 const stageList = (stage, type) => stage.triggers.get(type) || [];
 
@@ -151,6 +169,7 @@ function readStage(stage, x) {
         blur: channel(stageList(stage, 'trig_blur'), x, 0, t => clamp(t.value ?? 0.7, 0, 1)),
         swap: channel(stageList(stage, 'trig_swap'), x, 0, (t, from) => from > 0.5 ? 0 : 1),
         weather: lastBefore(stageList(stage, 'trig_weather'), x),
+        bloom: channel(stageList(stage, 'trig_bloom'), x, 0, t => clamp(t.value ?? 0.8, 0, 1)),
         hidden: (lastBefore(stageList(stage, 'trig_hide'), x)?.value ?? 0) >= 0.5,
         beat: null, trail: null, flash: null, shake: 0
     };
@@ -197,8 +216,20 @@ function drawStageObject(g, stage, obj, sx, sy, cell, playerX) {
             g.scale(shift.scale, shift.scale);
             g.translate(-cx, -cy);
         }
+        // Вращение на месте и «прыжок в такт» крутят и увеличивают каждый объект вокруг его центра
+        let pop = 1;
+        running(rig.beatpop, playerX, t => t.dur ?? 4, (t, k) => {
+            pop = 1 + (t.value ?? 0.25) * beatPulse(player.t || playerX / CELLS_PER_SECOND, activeLevel.bpm || 138) * Math.min(1, (1 - k) * 4);
+        });
+        if (shift.spin || pop !== 1) {
+            const [ox, oy] = objectCenter(obj, sx, sy, cell);
+            g.translate(ox, oy);
+            g.rotate(shift.spin * Math.PI / 180);
+            g.scale(pop, pop);
+            g.translate(-ox, -oy);
+        }
         const dye = lastBefore(rig.color, playerX);
-        if (dye?.color) item = { ...obj, color: dye.color, edges: obj.edges };
+        if (dye?.color) item = { ...obj, color: dye.color, base: colorParts(obj.type) === 1 ? undefined : obj.base, edges: obj.edges };
         running(rig.pulse, playerX, t => t.dur ?? 1, (t, k) => {
             const size = cell * 2.6;
             g.globalCompositeOperation = 'lighter';
@@ -227,6 +258,9 @@ function drawStageObject(g, stage, obj, sx, sy, cell, playerX) {
     g.restore();
 }
 
+// «Плотность декора»: часть украшений без групп не рисуется, всегда одна и та же
+const decoSkipped = o => gfx.deco < 1 && !o.group && ((Math.round(o.x) * 7 + Math.round(o.y) * 13) % 10 + 10) % 10 >= gfx.deco * 10;
+
 function drawDecoLayer(g, stage, depth, camCells, groundY, cell, W, playerX) {
     const list = stage.layers[depth], par = PARALLAX[depth];
     const from = camCells + PARALLAX_FOCUS - (PARALLAX_FOCUS + 4) / par - 52;
@@ -238,14 +272,14 @@ function drawDecoLayer(g, stage, depth, camCells, groundY, cell, W, playerX) {
         const dx = o.rig ? objectOffsetX(o, playerX) : 0, dy = o.rig ? objectOffsetY(o, playerX) : 0;
         const sx = ((o.x + dx - camCells - PARALLAX_FOCUS) * par + PARALLAX_FOCUS) * cell;
         const wide = (o.w || 2) * cell + cell * 4;
-        if (sx > W + cell * 4 || sx + wide < -cell * 4) continue;
+        if (sx > W + cell * 4 || sx + wide < -cell * 4 || decoSkipped(o)) continue;
         drawStageObject(g, stage, o, sx, groundY - (o.y + dy) * cell, cell, playerX);
     }
 }
 
 // ---------- эффекты: частицы без состояния ----------
 function drawWorldEffects(g, stage, x, camCells, groundY, cell, W, px, py, time) {
-    if (mhState.noParticles) return;
+    if (particlesHidden()) return;
     const at = wx => (wx - camCells) * cell;
     g.save();
     g.globalCompositeOperation = 'lighter';
@@ -310,7 +344,7 @@ function drawWorldEffects(g, stage, x, camCells, groundY, cell, W, px, py, time)
 }
 
 function drawWeather(g, kind, W, H, time, scroll) {
-    if (mhState.noParticles || !kind) return;
+    if (particlesHidden() || !kind) return;
     const wrap = (v, m) => ((v % m) + m) % m;
     g.save();
     if (kind === 'fog') {
@@ -365,7 +399,7 @@ function drawScreenEffects(g, stage, state, x, W, H, px, py, cell, time, scroll)
     });
     // Скоростные штрихи: триггер размытия или самые высокие скорости
     const rush = Math.max(state.blur, player.speedMult >= 1.5 || dashActive ? 0.35 : 0);
-    if (rush > 0.02 && !mhState.noParticles) {
+    if (rush > 0.02 && !particlesHidden()) {
         g.save();
         g.fillStyle = '#e0f2fe';
         for (let i = 0; i < 34 * rush; i++) {
@@ -381,6 +415,54 @@ function drawScreenEffects(g, stage, state, x, W, H, px, py, cell, time, scroll)
         }
         g.restore();
     }
+    if (!mhState.noFlash) {
+        // Прожекторы: конусы света сверху медленно водят по уровню
+        running(stageList(stage, 'trig_spotlight'), x, t => t.dur ?? 4, (t, k) => {
+            const count = Math.round(t.value || 3), fade = Math.min(1, k * 6, (1 - k) * 6), color = HEX6.test(t.color) ? t.color : '#bae6fd';
+            const beam = g.createLinearGradient(0, 0, 0, H * 0.85);
+            beam.addColorStop(0, color + '80');
+            beam.addColorStop(1, color + '00');
+            g.save();
+            g.globalCompositeOperation = 'lighter';
+            g.fillStyle = beam;
+            for (let i = 0; i < count; i++) {
+                const top = W * (i + 0.5) / count, low = top + Math.sin(time * (0.7 + noise(i + 5) * 0.7) + i * 2.4) * W * 0.24, wide = W * 0.07;
+                for (const [part, a] of [[1, 0.28], [0.45, 0.35]]) {
+                    g.globalAlpha = a * fade;
+                    drawPolygon(g, [[top - 6, -4], [top + 6, -4], [low + wide * part, H * 0.85], [low - wide * part, H * 0.85]]);
+                    g.fill();
+                }
+            }
+            g.restore();
+        });
+        // Свет по краям кадра
+        running(stageList(stage, 'trig_edge'), x, t => Math.max(0.2, t.dur ?? 1.5), (t, k) => {
+            const sprite = glowSprite(HEX6.test(t.color) ? t.color : '#fb7185'), depth = Math.min(W, H) * 0.32;
+            g.save();
+            g.globalCompositeOperation = 'lighter';
+            g.globalAlpha = clamp((t.value ?? 0.7) * Math.min(1, k * 8, (1 - k) * 2.5), 0, 1) * 0.75;
+            g.drawImage(sprite, -W * 0.2, -depth, W * 1.4, depth * 2);
+            g.drawImage(sprite, -W * 0.2, H - depth, W * 1.4, depth * 2);
+            g.drawImage(sprite, -depth, -H * 0.2, depth * 2, H * 1.4);
+            g.drawImage(sprite, W - depth, -H * 0.2, depth * 2, H * 1.4);
+            g.restore();
+        });
+    }
+    // Помехи: горизонтальные полосы кадра ненадолго съезжают вбок
+    if (!mhState.noShake && !mhState.noFlash) running(stageList(stage, 'trig_glitch'), x, t => t.dur ?? 0.6, (t, k) => {
+        const power = (t.value ?? 0.5) * (1 - k), tick = Math.floor(time * 24);
+        const ratio = g.canvas.height / H;
+        g.save();
+        for (let i = 0; i < 9; i++) {
+            const y = noise(tick + i * 13) * H, h = 4 + noise(tick * 3 + i) * H * 0.07, shift = (noise(tick + i * 7) - 0.5) * cell * 3 * power;
+            g.drawImage(g.canvas, 0, y * ratio, g.canvas.width, h * ratio, shift, y, W, h);
+            g.globalAlpha = 0.25 * power;
+            g.fillStyle = i % 2 ? '#22d3ee' : '#f472b6';
+            g.fillRect(0, y, W, 2);
+            g.globalAlpha = 1;
+        }
+        g.restore();
+    });
     if (state.dark > 0.01) {
         // Темнота с прожектором: ближайшие препятствия всегда освещены
         const r = Math.max(cell * 13, W * 0.55);
@@ -414,6 +496,7 @@ function drawScreenEffects(g, stage, state, x, W, H, px, py, cell, time, scroll)
 
 let vignette = null;
 function drawVignette(g, W, H) {
+    if (!gfx.shadows) return;
     const key = `${W}x${H}`;
     if (vignette?.key !== key) {
         const [canvas, v] = sceneCanvas(W, H, 0.5);
@@ -446,7 +529,7 @@ function beatPulse(t, bpm) {
 }
 
 function addFx(fx) {
-    if (mhState.noParticles) return;
+    if (particlesHidden()) return;
     if (view.fx.length > 170) view.fx.shift();
     fx.max = fx.life;
     view.fx.push(fx);
@@ -468,11 +551,14 @@ function resetRun() {
     view.baseAccent = neonAccent;
     view.accent = hexRgb(levelAccent());
     view.trail = [];
+    // След волны начинается заново после возрождения
+    if (player) player.trail = [];
     view.fx = [];
     view.flash = null;
     view.prev = null;
     view.camOff = 0;
     view.zoom = 1;
+    view.punch = 0;
     view.ceil = 0;
     view.coins = new Set();
     view.orbs = new Set();
@@ -502,8 +588,9 @@ function watchPlayer(x, y, dt) {
         }
         if (player.mode === 'ufo' && (player.vy - prev.vy) * player.grav > 5) addFx({ kind: 'ring', x: cx, y: cy - 0.4 * player.grav, life: 0.3, color: s, size: 1.2, flat: 0.35 });
         if (prev.grav !== player.grav && player.mode !== 'spider') addFx({ kind: 'ring', x: cx, y: cy, life: 0.25, color: p, size: 1.1 });
+        punchEvents(prev, x, cx, cy, feet);
     }
-    view.prev = { mode: player.mode, y, vy: player.vy, grav: player.grav, onGround: player.onGround, air: player.onGround ? 0 : (prev ? prev.air : 0) + dt };
+    view.prev = { speed: player.speedMult, mode: player.mode, y, vy: player.vy, grav: player.grav, onGround: player.onGround, air: player.onGround ? 0 : (prev ? prev.air : 0) + dt };
 
     if (player.dead || dt <= 0) return;
     const last = view.trail[view.trail.length - 1];
@@ -522,7 +609,44 @@ function watchPlayer(x, y, dt) {
     if (dashActive) burst(cx - 0.4, cy, 3, s, 9, 3, 0.18);
 }
 
+// Толчок камеры: короткое приближение к игроку
+function cameraPunch(strength) {
+    if (!mhState.noShake) view.punch = Math.max(view.punch || 0, strength);
+}
+
+// Всплески на батутах, орбах, порталах и смене скорости. Только картинка: физика о них не знает
+function punchEvents(prev, x, cx, cy, feet) {
+    const particlesOn = !particlesHidden();
+    if (prev.mode !== player.mode) cameraPunch(1);
+    if (player.speedMult !== prev.speed) {
+        const faster = player.speedMult > prev.speed;
+        const color = faster ? '#fb923c' : '#38bdf8';
+        cameraPunch(0.8);
+        if (!mhState.noFlash) view.flash = { color, a: 0.22 };
+        if (particlesOn) for (let i = 0; i < 22; i++) addFx({ kind: 'sq', x: cx + 1 + Math.random() * 9, y: cy - 3 + Math.random() * 6, vx: -(faster ? 28 : 12) - Math.random() * 14, vy: 0, g: 0, life: 0.2 + Math.random() * 0.25, color, size: 0.08 + Math.random() * 0.12 });
+    }
+    // Резкий толчок за кадр без опоры под рукой: батут или орб
+    if (player.mode === 'wave' || player.mode === 'ship' || Math.abs(player.vy - prev.vy) < 7) return;
+    const hit = view.stage?.objects.find(o => (o.type.startsWith('pad_') || o.type.startsWith('orb_')) && Math.abs(o.x - x) < 1.4);
+    if (!hit) return;
+    const color = (hit.type.startsWith('pad_') ? PAD_COLORS : ORB_COLORS)[hit.type] || '#facc15';
+    cameraPunch(0.7);
+    addFx({ kind: 'ring', x: cx, y: hit.type.startsWith('pad_') ? feet : cy, life: 0.35, color, size: 2.2, flat: hit.type.startsWith('pad_') ? 0.4 : 1 });
+    if (particlesOn) burst(cx, feet, 14, color, 10, 9 * player.grav, 0.2);
+}
+
+// Удар бита: по кромке дороги пробегает свет
+function drawBeatLine(g, accent, groundY, W, cell, pulse) {
+    if (!gfx.glow || mhState.noFlash || pulse < 0.05) return;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = Math.min(0.5, 0.3 * pulse);
+    g.drawImage(glowSprite(accent), -W * 0.3, groundY - cell * 0.35, W * 1.6, cell * 0.7);
+    g.restore();
+}
+
 function updateFx(dt) {
+    view.punch = Math.max(0, (view.punch || 0) - dt * 4.5);
     for (let i = view.fx.length - 1; i >= 0; i--) {
         const f = view.fx[i];
         f.life -= dt;
@@ -572,11 +696,42 @@ function strokeTrail(g, pts, color, width, alpha) {
     g.stroke();
 }
 
+// След волны: вершины пройденного физикой пути плюс нынешнее (сглаженное по кадру) положение игрока
+function wavePath(px, py, drawX, camXCells, groundY, cell) {
+    const pts = [];
+    for (const p of player.trail || []) {
+        if (p.x >= drawX - 1e-6) break;
+        pts.push([(p.x - camXCells + 0.5) * cell, groundY - (p.y + 0.5) * cell]);
+    }
+    pts.push([px, py]);
+    return pts;
+}
+
+// Классический след: одна сплошная лента с острыми углами
+function drawWaveBand(g, pts, p, s, width) {
+    if (pts.length < 2) return;
+    g.save();
+    g.lineJoin = 'miter';
+    g.miterLimit = 4;
+    g.lineCap = 'butt';
+    g.globalCompositeOperation = 'lighter';
+    strokeTrail(g, pts, s, width * 2, 0.22);
+    g.globalCompositeOperation = 'source-over';
+    strokeTrail(g, pts, s, width * 1.3, 1);
+    strokeTrail(g, pts, p, width, 1);
+    strokeTrail(g, pts, '#ffffff', width * 0.34, 0.92);
+    g.restore();
+}
+
 // У каждого режима свой след
 function drawTrail(g, px, py, camXCells, groundY, cell, skin) {
-    if (view.trail.length < 2) return;
     const mode = player.mode;
-    if (mode !== 'wave' && mhState.noParticles) return;
+    if (mode === 'wave') {
+        const drawX = camXCells + px / cell - 0.5;
+        drawWaveBand(g, wavePath(px, py, drawX, camXCells, groundY, cell), userStats.primaryColor, userStats.secondaryColor, cell * (player.mini ? 0.18 : 0.3));
+        return;
+    }
+    if (view.trail.length < 2 || particlesHidden()) return;
     const p = userStats.primaryColor, s = userStats.secondaryColor;
     const pts = view.trail.map(t => [(t.x - camXCells) * cell, groundY - t.y * cell]).filter(t => t[0] > -cell * 2 && t[0] < px);
     pts.push([px, py]);
@@ -584,11 +739,7 @@ function drawTrail(g, px, py, camXCells, groundY, cell, skin) {
     g.save();
     g.lineJoin = 'miter';
     g.lineCap = 'round';
-    if (mode === 'wave') {
-        strokeTrail(g, pts, s, cell * 0.46, 0.28);
-        strokeTrail(g, pts, p, cell * 0.24, 0.9);
-        strokeTrail(g, pts, '#ffffff', cell * 0.07, 0.9);
-    } else if (mode === 'ship' || mode === 'ufo') {
+    if (mode === 'ship' || mode === 'ufo') {
         // Лента сужается и гаснет к хвосту
         const from = Math.max(1, n - 26);
         for (let i = from; i < n; i++) {
@@ -653,7 +804,7 @@ function renderScene(timeSec, alpha = 1) {
     const groundY = Math.floor(H * 0.78);
     const playing = gameState === 'PLAYING' && !!activeLevel && !!player;
     const frozen = playing && typeof isGameFrozen === 'function' && isGameFrozen();
-    const dt = frozen ? 0 : clamp(timeSec - view.time, 0, 0.05);
+    const dt = frozen ? 0 : clamp(timeSec - view.time, 0, 0.1);
     view.time = timeSec;
     sceneClock += dt;
 
@@ -675,26 +826,224 @@ function renderScene(timeSec, alpha = 1) {
     }
 }
 
-// Мягкие отражения низких объектов в полированной кромке дороги
-function drawReflections(g, stage, camCells, groundY, cell, W, playerX) {
+// ---------- СВЕТ И ОБЪЁМ КАДРА ----------
+// Какой свет отбрасывает объект на окружение (null — не светится)
+function emitterColor(o) {
+    const own = paintValue(o.detail) || paintValue(o.base);
+    if (o.type.startsWith('orb_')) return paintValue(o.base) || ORB_COLORS[o.type];
+    if (o.type.startsWith('portal_')) return paintValue(o.base) || PORTAL_COLORS[o.type];
+    if (o.type.startsWith('saw')) return own || '#f43f5e';
+    if (o.type === 'block_lava') return own || '#f97316';
+    // В сплошной стене светит не каждый блок, иначе свет сливается в пятно
+    if (o.type.startsWith('block_neon') || o.type === 'block_gem' || o.type === 'block_white') {
+        return o.edges !== 0 && (o.x + o.y) % 2 === 0 ? own || (BLOCK_STYLES[o.type][2] ?? neonAccent) : null;
+    }
+    return null;
+}
+
+function drawLightSpill(g, objects, camCells, groundY, cell, W, playerX, pulse) {
+    if (!gfx.glow) return;
     if (mhState.noBackground) return;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    let budget = 36;
+    for (const o of objects) {
+        if (!budget) break;
+        if (o.dyn || o.x < camCells - 2 || o.x > camCells + W / cell + 2) continue;
+        const color = emitterColor(o);
+        if (!color || isToggledOff(o, playerX)) continue;
+        budget--;
+        const x = (o.x + 0.5 - camCells) * cell, y = groundY - (o.y + objectOffsetY(o, playerX) + 0.5) * cell;
+        const size = cell * (o.type.startsWith('portal_') ? 4.6 : 3.2) * (1 + pulse * 0.06);
+        const sprite = glowSprite(color);
+        g.globalAlpha = 0.11 + 0.04 * pulse;
+        g.drawImage(sprite, x - size / 2, y - size / 2, size, size);
+        // Пятно света на дороге под низким источником
+        if (o.y <= 3) {
+            g.globalAlpha = 0.2 / (1 + o.y * 0.6);
+            g.drawImage(sprite, x - cell * 1.5, groundY - cell * 0.16, cell * 3, cell * 0.7);
+        }
+    }
+    g.restore();
+}
+
+// Столбы света из-за левого верхнего края, медленно плывущие за камерой. Рисуются один раз в буфер
+let shafts = null;
+function drawGodRays(g, W, groundY, scroll, time, pulse) {
+    if (!gfx.glow) return;
+    if (mhState.noBackground) return;
+    const span = Math.ceil(W + 200), height = Math.ceil(groundY + 40);
+    const key = `${span}x${height}`;
+    if (shafts?.key !== key) {
+        const [canvas, c] = sceneCanvas(span, height, 0.25);
+        for (let i = 0; i < 6; i++) {
+            const x = span * (i + 0.2 + noise(i + 211) * 0.6) / 6, width = span * (0.02 + noise(i + 212) * 0.05);
+            const grad = c.createLinearGradient(0, 0, 0, height);
+            grad.addColorStop(0, `rgba(225,238,255,${0.5 + noise(i + 213) * 0.4})`);
+            grad.addColorStop(1, 'rgba(225,238,255,0)');
+            c.fillStyle = grad;
+            // Мягкий край: три вложенные полосы
+            for (const k of [1.8, 1.2, 0.6]) {
+                c.globalAlpha = 0.34;
+                c.beginPath();
+                c.moveTo(x - width * k / 2, 0);
+                c.lineTo(x + width * k / 2, 0);
+                c.lineTo(x + width * k * 1.3 + height * 0.42, height);
+                c.lineTo(x - width * k * 1.3 + height * 0.42, height);
+                c.fill();
+            }
+        }
+        shafts = { key, canvas };
+    }
+    const shift = -((scroll * 0.06 + time * 5) % span);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.07 + 0.025 * pulse;
+    for (let x = shift - height * 0.42; x < W; x += span) g.drawImage(shafts.canvas, x, groundY - height + 40, span, height);
+    g.restore();
+}
+
+// Игрок — источник света: у ближних блоков загораются грани, повёрнутые к нему
+function drawRimLight(g, blocks, hx, hy, cell, color) {
+    if (!gfx.glow) return;
+    if (!blocks.length) return;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = color;
+    g.lineCap = 'round';
+    for (const [sx, sy] of blocks) {
+        const dx = hx - (sx + cell / 2), dy = hy - (sy - cell / 2);
+        const near = 1 - Math.hypot(dx, dy) / (cell * 4.2);
+        if (near <= 0) continue;
+        g.beginPath();
+        if (Math.abs(dx) > cell / 2) {
+            const x = dx > 0 ? sx + cell - 1.5 : sx + 1.5;
+            g.moveTo(x, sy - cell + 3);
+            g.lineTo(x, sy - 3);
+        }
+        if (Math.abs(dy) > cell / 2) {
+            const y = dy > 0 ? sy - 1.5 : sy - cell + 1.5;
+            g.moveTo(sx + 3, y);
+            g.lineTo(sx + cell - 3, y);
+        }
+        g.globalAlpha = 0.2 * near;
+        g.lineWidth = cell * 0.2;
+        g.stroke();
+        g.globalAlpha = 0.8 * near;
+        g.lineWidth = Math.max(1, cell * 0.035);
+        g.stroke();
+    }
+    g.restore();
+}
+
+// Искра на полированной грани: у каждого блока своя фаза
+function drawGlint(g, obj, sx, sy, cell, time) {
+    if (!gfx.glow) return;
+    const phase = (((obj.x * 7 + obj.y * 13) % 53) + time * 7) % 53;
+    if (phase >= 4) return;
+    const k = Math.sin(phase / 4 * Math.PI), r = cell * 0.34 * k;
+    const x = sx + cell * (0.12 + phase * 0.06), y = sy - cell * 0.9;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.75 * k;
+    g.fillStyle = '#ffffff';
+    g.fillRect(x - r, y - 0.6, r * 2, 1.2);
+    g.fillRect(x - 0.6, y - r * 0.7, 1.2, r * 1.4);
+    g.drawImage(glowSprite('#ffffff'), x - r * 0.6, y - r * 0.6, r * 1.2, r * 1.2);
+    g.restore();
+}
+
+// Дымка у горизонта отделяет игровой план от декораций
+function drawHaze(g, accent, groundY, cell, W) {
+    if (!gfx.glow) return;
+    if (mhState.noBackground) return;
+    const sprite = glowSprite(accent);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.13;
+    g.drawImage(sprite, -W * 0.4, groundY - cell * 2.6, W * 1.8, cell * 5.2);
+    g.restore();
+}
+
+// Пылинки перед камерой: крупные, размытые и быстрее мира. Положения считаются из прокрутки
+function drawForeground(g, accent, W, H, scroll, time) {
+    if (!gfx.glow || particlesHidden() || mhState.noBackground) return;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const sprite = glowSprite(accent);
+    for (let i = 0; i < 16; i++) {
+        const size = 3 + noise(i + 61) * 15, speed = 1.15 + noise(i + 62) * 0.8, span = W + 80;
+        const x = ((noise(i + 63) * span - scroll * speed - time * 14) % span + span) % span - 40;
+        const y = noise(i + 64) * H + Math.sin(time * 0.8 + i) * 12;
+        g.globalAlpha = 0.08 + 0.17 * noise(i + 65) * (20 - size) / 17;
+        g.drawImage(sprite, x - size, y - size, size * 2, size * 2);
+    }
+    g.restore();
+}
+
+// Настоящее свечение ярких мест: кадр уменьшается, тёмное гасится возведением в степень и ложится обратно
+let bloomBuffers = null;
+function drawBloom(g, strength) {
+    if (!gfx.glow) return;
+    if (mhState.noBackground || strength <= 0) return;
+    const src = g.canvas;
+    const w = Math.max(2, Math.round(src.width / 6)), h = Math.max(2, Math.round(src.height / 6));
+    if (!bloomBuffers || bloomBuffers.w !== w || bloomBuffers.h !== h) {
+        const [a, ag] = sceneCanvas(w, h, 1), [b, bg] = sceneCanvas(w >> 1, h >> 1, 1);
+        bloomBuffers = { w, h, a, ag, b, bg };
+    }
+    const { a, ag, b, bg } = bloomBuffers;
+    ag.globalCompositeOperation = 'copy';
+    ag.drawImage(src, 0, 0, w, h);
+    ag.globalCompositeOperation = 'multiply';
+    ag.drawImage(a, 0, 0);
+    ag.drawImage(a, 0, 0);
+    bg.globalCompositeOperation = 'copy';
+    bg.drawImage(a, 0, 0, b.width, b.height);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = Math.min(1, strength * 0.7);
+    g.drawImage(a, 0, 0, src.width, src.height);
+    g.globalAlpha = Math.min(1, strength);
+    g.drawImage(b, 0, 0, src.width, src.height);
+    g.restore();
+}
+
+// Мягкие отражения низких объектов в полированной кромке дороги
+function drawReflections(g, objects, camCells, groundY, cell, W, playerX, hero) {
+    if (!gfx.glow || mhState.noBackground) return;
     g.save();
     g.beginPath();
     g.rect(-cell, groundY + 2, W + cell * 2, cell * 2.2);
     g.clip();
     g.translate(0, groundY * 2 + 3);
     g.scale(1, -1);
-    g.globalAlpha = 0.16;
-    for (const o of stage.objects) {
-        if (o.y > 1 || o.rig || o.x < camCells - 2 || o.x > camCells + W / cell + 2 || !/^(block_|spike|saw|orb_|pad_|portal_)/.test(o.type)) continue;
+    g.globalAlpha = 0.24;
+    for (const o of objects) {
+        if (o.y > 1 || o.rig || o.x < camCells - 2 || o.x > camCells + W / cell + 2 || !/^(block_|slope|spike|saw|orb_|pad_|portal_)/.test(o.type)) continue;
         drawWorldObject(g, o, (o.x - camCells) * cell, groundY - (o.y + objectOffsetY(o, playerX)) * cell, cell);
     }
+    if (hero && hero.y < 2.5) {
+        g.save();
+        g.translate((hero.x - camCells + 0.5) * cell, groundY - (hero.y + 0.5) * cell);
+        g.globalAlpha = 0.24 * (1 - hero.y / 2.5);
+        drawPlayerAvatar(g, cell * 0.92, player.mode, selectedSkinFor(player.mode), userStats.primaryColor, userStats.secondaryColor, player.rot, player.grav);
+        g.restore();
+    }
     g.restore();
+    // Чем глубже в полировке, тем слабее отражение
+    const fade = g.createLinearGradient(0, groundY + 2, 0, groundY + cell * 2.2);
+    fade.addColorStop(0, 'rgba(2,4,14,0)');
+    fade.addColorStop(1, 'rgba(2,4,14,0.55)');
+    g.fillStyle = fade;
+    g.fillRect(-cell, groundY + 2, W + cell * 2, cell * 2.2);
 }
 
 // Контактные тени низких предметов на дороге
-function drawContactShadows(g, stage, camCells, groundY, cell, W, playerX) {
-    for (const o of stage.objects) {
+function drawContactShadows(g, stage, objects, camCells, groundY, cell, W, playerX) {
+    if (!gfx.shadows) return;
+    for (const o of objects) {
         if (o.y > 2 || o.dyn || o.x < camCells - 2 || o.x > camCells + W / cell + 2 || !/^(block_|spike|saw|orb_)/.test(o.type) || o.type.endsWith('_down')) continue;
         if ((o.y && stage.columns.get(o.x)?.includes(o.y - 1)) || isToggledOff(o, playerX)) continue;
         const height = Math.max(0, o.y + objectOffsetY(o, playerX));
@@ -733,6 +1082,18 @@ function drawPlayerLight(g, px, py, groundY, cell, height, pulse) {
 }
 
 function drawForcedTrail(g, color, camCells, groundY, cell, px, py) {
+    // У волны свой точный путь; свечение триггера ложится ровно по нему
+    if (player.mode === 'wave') {
+        const pts = wavePath(px, py, camCells + px / cell - 0.5, camCells, groundY, cell);
+        if (pts.length < 2) return;
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        g.lineJoin = 'miter';
+        g.miterLimit = 4;
+        for (const [w, a] of [[0.9, 0.14], [0.55, 0.24]]) strokeTrail(g, pts, color, cell * w, a);
+        g.restore();
+        return;
+    }
     const pts = view.trail.slice(-60).map(t => [(t.x - camCells) * cell, groundY - t.y * cell]);
     if (!pts.length) return;
     pts.push([px, py]);
@@ -757,6 +1118,7 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
     updateFx(dt);
 
     const stage = view.stage;
+    paintNow = stage.paint(drawX);
     const state = readStage(stage, drawX);
     const t = player.t || player.x / 10.8;
     const pulse = player.dead ? 0 : Math.min(1.6, beatPulse(t, activeLevel.bpm || 138) * (mhState.noFlash ? 0.2 : state.beat ? 1.5 : 1));
@@ -834,6 +1196,14 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
         ctx.translate(-W * 0.25, -groundY);
     }
 
+    if (view.punch > 0.001 && !mhState.noShake) {
+        const k = 1 + 0.045 * view.punch * view.punch;
+        const fx = (drawX - viewCamX + 0.5) * cell, fy = groundY - (drawY + 0.5) * cell;
+        ctx.translate(fx, fy);
+        ctx.scale(k, k);
+        ctx.translate(-fx, -fy);
+    }
+
     const strip = { W, camPx: viewCamX * cell, accent, pulse, margin: 380 };
     // Объекты уровня берут общий neonAccent: на время отрисовки подставляем плавный цвет
     const realAccent = neonAccent;
@@ -857,13 +1227,18 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
         ctx.globalAlpha = 1;
     }
 
-    drawReflections(ctx, stage, viewCamX, groundY, cell, W, drawX);
-    drawDecoLayer(ctx, stage, 0, viewCamX, groundY, cell, W, drawX);
-    drawContactShadows(ctx, stage, viewCamX, groundY, cell, W, drawX);
-    if (objectsDrawCoins === null) objectsDrawCoins = /coin/.test(String(drawWorldObject));
     const minVisX = viewCamX - 12;
+    const near = objectsBetween(stage, minVisX, viewCamX + W / cell + 12);
+    drawReflections(ctx, near, viewCamX, groundY, cell, W, drawX, player.dead || state.hidden ? null : { x: drawX, y: drawY });
+    drawHaze(ctx, accent, groundY, cell, W);
+    drawBeatLine(ctx, accent, groundY, W, cell, pulse);
+    drawGodRays(ctx, W, groundY, drawX * cell, sceneClock, pulse);
+    const lit = [];
+    drawDecoLayer(ctx, stage, 0, viewCamX, groundY, cell, W, drawX);
+    drawContactShadows(ctx, stage, near, viewCamX, groundY, cell, W, drawX);
+    if (objectsDrawCoins === null) objectsDrawCoins = /coin/.test(String(drawWorldObject));
     const maxVisX = viewCamX + W / cell + 12;
-    for (const obj of stage.objects) {
+    for (const obj of near) {
         const moved = obj.dyn || obj.type === 'saw_orbit';
         if (!moved && (obj.x < minVisX || obj.x > maxVisX)) continue;
         // Движущиеся объекты рисуются там же, где их видит физика
@@ -893,8 +1268,13 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
                 burst(ox + 0.5, obj.y + 0.5, 12, color, 11, 8);
             }
         }
-        drawStageObject(ctx, stage, obj, sx, sy, cell, drawX);
+        if (!isDecoType(obj.type) || !decoSkipped(obj)) drawStageObject(ctx, stage, obj, sx, sy, cell, drawX);
+        if (obj.type.startsWith('block_') && obj.type !== 'block_slab' && !obj.rig && !obj.rot) {
+            if (Math.abs(ox - drawX) < 5) lit.push([sx, sy]);
+            if (gfx.glow && (BLOCK_GLOSS[obj.type] || 0) > 1) drawGlint(ctx, obj, sx, sy, cell, sceneClock);
+        }
     }
+    drawLightSpill(ctx, near, viewCamX, groundY, cell, W, drawX, pulse);
     neonAccent = realAccent;
     const heroX = (drawX - viewCamX + 0.5) * cell, heroY = groundY - (drawY + 0.5) * cell;
     drawWorldEffects(ctx, stage, drawX, viewCamX, groundY, cell, W, heroX, heroY, sceneClock);
@@ -919,11 +1299,13 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
         const skin = selectedSkinFor(player.mode);
         drawSupportShadow(ctx, stage, drawX, drawY, viewCamX, groundY, cell, player.grav);
         drawPlayerLight(ctx, px, py, groundY, cell, drawY, pulse);
-        if (state.trail && !mhState.noParticles) drawForcedTrail(ctx, state.trail.color || userStats.primaryColor, viewCamX, groundY, cell, px, py);
+        drawRimLight(ctx, lit, px, py, cell, userStats.primaryColor);
+        if (state.trail && !particlesHidden()) drawForcedTrail(ctx, state.trail.color || userStats.primaryColor, viewCamX, groundY, cell, px, py);
         drawTrail(ctx, px, py, viewCamX, groundY, cell, skin);
         // Мини-режим: иконка меньше и прижата к опоре
         const scale = player.mini ? 0.62 : 1;
-        const seat = py + (1 - scale) * 0.46 * cell * player.grav;
+        // Волна не стоит на опоре: она остаётся ровно на конце своего следа
+        const seat = player.mode === 'wave' ? py : py + (1 - scale) * 0.46 * cell * player.grav;
         ctx.save();
         ctx.translate(px, seat);
         const squash = scale * (1 + pulse * 0.04);
@@ -943,7 +1325,7 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
     drawFx(ctx, viewCamX, groundY, cell);
 
     // Осколки взрыва
-    if (!mhState.noParticles) {
+    if (!particlesHidden()) {
         for (const p of particles) {
             const px = (p.x - viewCamX) * cell;
             const py = groundY - p.y * cell;
@@ -970,6 +1352,8 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
 
     if (typeof drawHackOverlay === 'function') drawHackOverlay(ctx, { camX: viewCamX, groundY, cell, W, H, drawX, drawY });
     ctx.restore();
+    drawBloom(ctx, 0.42 + 0.55 * state.bloom + (state.bloom ? 0.12 * pulse : 0));
+    drawForeground(ctx, accent, W, H, drawX * cell, sceneClock);
     drawVignette(ctx, W, H);
     drawScreenEffects(ctx, stage, state, drawX, W, H, heroX, heroY + view.camOff, cell, sceneClock, drawX * cell);
 }
@@ -977,6 +1361,7 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
 // Меню: куб бежит по неоновой дороге и перепрыгивает шипы в такт
 function renderMenuScene(W, H, cell, groundY) {
     view.run = null;
+    paintNow = {};
     const scene = getScene('menu', W, H, cell, groundY);
     const time = sceneClock;
     const period = 1.2;
@@ -1005,7 +1390,7 @@ function renderMenuScene(W, H, cell, groundY) {
         const done = Math.floor(at / period) * 180;
         return { h: air ? 4 * air * (1 - air) * cell * 2 : 0, rot: done + (phase < 0.64 ? air * 180 : 180) };
     };
-    for (let i = mhState.noParticles ? 0 : 4; i >= 0; i--) {
+    for (let i = particlesHidden() ? 0 : 4; i >= 0; i--) {
         const pose = poseAt(time - i * 0.045);
         ctx.save();
         ctx.globalAlpha = i ? 0.28 * (1 - i / 5) : 1;

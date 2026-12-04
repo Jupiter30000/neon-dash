@@ -1,5 +1,10 @@
 'use strict';
-function openTriggerGuideModal() { document.getElementById('triggerGuideModal').classList.remove('hidden'); }
+function openTriggerGuideModal(query) {
+    const search = document.getElementById('triggerGuideSearch');
+    if (search) search.value = query || '';
+    renderTriggerGuide();
+    document.getElementById('triggerGuideModal').classList.remove('hidden');
+}
 function openChestsModal() {
     renderChests();
     document.getElementById('chestsModal').classList.remove('hidden');

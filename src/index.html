@@ -92,6 +92,9 @@
 
             <!-- НИЖНИЙ РЯД МЕНЮ -->
             <div class="flex flex-wrap items-center justify-center gap-3">
+                <button data-click="openSettings" class="neon-btn px-6 py-2.5 rounded-2xl bg-cyan-400 border-2 border-cyan-100 text-slate-950 font-black text-sm shadow-lg">
+                    Настройки
+                </button>
                 <button data-click="startRhythmLevel" class="neon-btn px-5 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-slate-950 font-black text-sm shadow-lg">
                     Ритм-уровень
                 </button>
@@ -377,12 +380,15 @@
                     <dt>Ctrl+A, Esc</dt><dd>выбрать всё, снять выделение</dd>
                     <dt>Ctrl+Z, Ctrl+Shift+Z или Ctrl+Y</dt><dd>отменить, вернуть</dd>
                     <dt>Колесо</dt><dd>листать; с Ctrl масштаб, с Alt вверх и вниз</dd>
-                    <dt>Правая кнопка или Пробел и мышь</dt><dd>листать в любом режиме</dd>
+                    <dt>Правая кнопка по объекту</dt><dd>меню: поворот, зеркало, цвет, свойства</dd>
+                    <dt>Пробел и мышь</dt><dd>листать в любом режиме (по пустому месту можно и правой кнопкой)</dd>
                     <dt>+ / - / 0</dt><dd>масштаб</dd>
                     <dt>Home, End, PageUp, PageDown</dt><dd>быстрое перемещение</dd>
                     <dt>P или двойной щелчок</dt><dd>свойства выделенного: группа и параметры триггера</dd>
                     <dt>I</dt><dd>взять выделенный объект в кисть</dd>
-                    <dt>F, Shift+F, R</dt><dd>отразить по горизонтали, по вертикали, повернуть на 90°</dd>
+                    <dt>F, Shift+F, R</dt><dd>отразить расстановку по горизонтали, по вертикали, повернуть на 90°</dd>
+                    <dt>Q / W, с Shift</dt><dd>повернуть каждый выделенный объект влево или вправо на 90°, с Shift на 45°</dd>
+                    <dt>C</dt><dd>меню цвета: вкладки «База» и «Деталь», каналы уровня, копирование цвета</dd>
                     <dt>G</dt><dd>кисть: точка, мазок, линия, заливка</dd>
                     <dt>T</dt><dd>проверить уровень (Cmd вместо Ctrl на Mac)</dd>
                 </dl>
@@ -433,7 +439,12 @@
                 <h3 class="font-display text-lg font-black text-fuchsia-300">СПРАВОЧНИК ТРИГГЕРОВ И ОБЪЕКТОВ</h3>
                 <button data-click="closeModal" data-args="triggerGuideModal" class="px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">&times;</button>
             </div>
+            <div class="flex flex-wrap items-center gap-2 mb-2">
+                <input id="triggerGuideSearch" type="search" data-input="renderTriggerGuide" placeholder="Поиск: название, значок, что делает" aria-label="Поиск по триггерам" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-fuchsia-400">
+                <span id="triggerGuideCount" class="text-[11px] font-bold text-slate-400"></span>
+            </div>
             <div class="space-y-2.5 overflow-y-auto custom-scroll text-xs text-slate-200 pr-1">
+                <div id="triggerGuideIntro" class="space-y-2.5">
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-white">Как работают триггеры:</b> триггер срабатывает, когда игрок пересекает его по горизонтали, на любой высоте. Группа (1..99) задаётся объекту, цель триггера указывает на эту группу. Длительность в секундах, смещения в клетках.</div>
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-emerald-300">Группы, движение:</b> «Движение» сдвигает группу по выбранной кривой; «Вращение» поворачивает на угол; «Масштаб» увеличивает или сжимает; «Колебание» качает туда-обратно заданное число раз; «Следование» повторяет движения другой группы.</div>
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-lime-300">Группы, вид:</b> «Прозрачность» гасит или проявляет; «Вкл/Выкл» убирает объекты вместе с их столкновениями; «Появление по очереди» включает объекты группы один за другим; «Цвет» и «Пульс» с целью красят и подсвечивают группу; «Анимация появления» задаёт, как объекты въезжают в кадр.</div>
@@ -444,6 +455,10 @@
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-sky-300">Орбы:</b> Жёлтый, розовый и красный подбрасывают с разной силой; голубой меняет гравитацию; зелёный меняет гравитацию и толкает; чёрный бьёт вниз; паучий телепортирует; Dash-орбы несут прямо, вверх или вниз, пока кнопка зажата.</div>
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-emerald-300">Порталы:</b> Режим игрока, скорость, гравитация, мини-размер и телепорт по высоте.</div>
                 <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-yellow-300">Подвижные объекты:</b> Пилы и прессы движутся синхронно с приближением игрока. Монет в уровне не больше трёх.</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-pink-300">Цвета объектов:</b> у объектов со столкновениями две красимые части, «База» и «Деталь», у чистого декора только «База». Их можно покрасить прямым цветом или подключить к пронумерованному каналу (меню «Цвет», клавиша C). Канал красит сразу все свои объекты и меняется цветовыми триггерами.</div>
+                <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800"><b class="text-cyan-300">Поворот и отражение:</b> на 45 и 90 градусов (Q и W, с Shift на 45), зеркало по горизонтали и вертикали. Зоны гибели шипов поворачиваются на любой угол; склоны и полублоки шагами по 90 градусов; у квадратных блоков, орбов (кроме черты Dash), порталов и декора поворот меняет только вид.</div>
+                </div>
+                <div id="triggerGuideList" class="space-y-1.5"></div>
             </div>
         </div>
     </div>
@@ -508,11 +523,52 @@
         </div>
     </div>
 
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+        <div class="w-full max-w-lg max-h-[92vh] rounded-3xl bg-slate-950 border border-cyan-400/50 p-4 flex flex-col gap-3 shadow-2xl">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="font-display text-lg font-black text-cyan-300">НАСТРОЙКИ</h3>
+                <button data-click="closeModal" data-args="settingsModal" class="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold">Закрыть</button>
+            </div>
+            <div class="overflow-y-auto custom-scroll flex flex-col gap-2 pr-1 text-xs text-slate-200">
+                <h4 class="set-title">Частота кадров</h4>
+                <label class="set-row"><span>Ограничение FPS</span><select id="setFps" data-change="setFpsPreset" class="set-input"><option value="0">Как у экрана</option><option value="-1">Без лимита</option><option value="30">30</option><option value="60">60</option><option value="75">75</option><option value="90">90</option><option value="120">120</option><option value="144">144</option><option value="165">165</option><option value="240">240</option><option value="custom">Своё число</option></select></label>
+                <label class="set-row"><span>Своё значение</span><input id="setFpsCustom" type="number" min="1" step="1" data-change="setFpsCustom" class="set-input"></label>
+                <p id="setFpsNote" class="set-note"></p>
+                <p class="set-note">Монитор всё равно показывает только свою частоту обновления, а режим без лимита сажает батарею и греет устройство. Физика считается шагами по 1/60 секунды при любой частоте.</p>
+                <label class="set-row"><span>Счётчик FPS</span><input type="checkbox" id="setShowFps" data-change="setSharedToggle" data-args="showFps" class="mh-check"></label>
+                <h4 class="set-title">Графика</h4>
+                <label class="set-row"><span>Качество</span><select id="setQuality" data-change="setQualityPreset" class="set-input"><option value="auto">Авто</option><option value="high">Высокое</option><option value="medium">Среднее</option><option value="weak">Слабый компьютер</option><option value="custom">Своё</option></select></label>
+                <p id="setQualityNote" class="set-note"></p>
+                <label class="set-row"><span>Тени</span><input type="checkbox" id="setShadows" data-change="setGfxToggle" data-args="shadows" class="mh-check"></label>
+                <label class="set-row"><span>Свечение, блики и лучи</span><input type="checkbox" id="setGlow" data-change="setGfxToggle" data-args="glow" class="mh-check"></label>
+                <label class="set-row"><span>Частицы</span><input type="checkbox" id="setParticles" data-change="setGfxToggle" data-args="particles" class="mh-check"></label>
+                <label class="set-row"><span>Плотность декора</span><select id="setDeco" data-change="setGfxNumber" data-args="deco" class="set-input"><option value="1">Весь</option><option value="0.6">Умеренно</option><option value="0.3">Мало</option><option value="0">Без декора</option></select></label>
+                <label class="set-row"><span>Разрешение картинки</span><select id="setScale" data-change="setGfxNumber" data-args="scale" class="set-input"><option value="1">100%</option><option value="0.8">80%</option><option value="0.65">65%</option><option value="0.55">55%</option><option value="0.5">50%</option></select></label>
+                <label class="set-row"><span>Тряска и толчки камеры</span><input type="checkbox" id="setShake" data-change="setSharedToggle" data-args="noShake" class="mh-check"></label>
+                <label class="set-row"><span>Вспышки</span><input type="checkbox" id="setFlash" data-change="setSharedToggle" data-args="noFlash" class="mh-check"></label>
+                <h4 class="set-title">Звук</h4>
+                <label class="set-row"><span>Музыка <b id="setMusicValue"></b></span><input id="setMusic" type="range" min="0" max="100" step="5" data-input="setVolumeLevel" data-args="music" class="set-input"></label>
+                <label class="set-row"><span>Эффекты <b id="setSfxValue"></b></span><input id="setSfx" type="range" min="0" max="100" step="5" data-input="setVolumeLevel" data-args="sfx" class="set-input"></label>
+                <h4 class="set-title">Экран</h4>
+                <button id="setFullscreen" data-click="toggleFullscreen" class="py-2.5 rounded-xl bg-slate-800 font-bold">На весь экран</button>
+                <h4 class="set-title">Управление</h4>
+                <p class="set-note">Прыжок и действие: пробел, стрелка вверх, W, щелчок или касание (держать для корабля и волны). P: пауза. R: заново. Esc: пауза или закрыть окно. Tab: Mega Hack. В практике Z ставит чекпоинт, X убирает.</p>
+                <button data-click="resetSettings" class="py-2.5 rounded-xl bg-rose-600/80 font-black">Сбросить настройки</button>
+            </div>
+        </div>
+    </div>
+
     <div id="pauseOverlay" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
-        <div class="w-full max-w-xs rounded-3xl bg-slate-950 border border-cyan-400/50 p-5 flex flex-col gap-2.5 text-center shadow-2xl">
+        <div class="w-full max-w-xs max-h-[94vh] overflow-y-auto custom-scroll rounded-3xl bg-slate-950 border border-cyan-400/50 p-5 flex flex-col gap-2.5 text-center shadow-2xl">
             <h3 class="font-display text-xl font-black text-cyan-300">ПАУЗА</h3>
             <button data-click="resumeGame" class="py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-black">Продолжить</button>
             <button data-click="restartCurrentLevel" class="py-2.5 rounded-xl bg-slate-800 text-sm font-bold">Заново</button>
+            <button id="pausePracticeBtn" data-click="togglePracticeMode" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-sm font-black">Практика</button>
+            <div id="pauseCheckpoints" class="hidden flex flex-col gap-1.5">
+                <div class="flex gap-2"><button data-click="pauseCheckpoint" data-args="placeCheckpoint" class="flex-1 py-2.5 rounded-xl bg-slate-800 border border-emerald-400/60 text-xs font-bold">Поставить чекпоинт</button><button data-click="pauseCheckpoint" data-args="removeCheckpoint" class="flex-1 py-2.5 rounded-xl bg-slate-800 border border-rose-400/60 text-xs font-bold">Убрать чекпоинт</button></div>
+                <p id="pauseCheckpointCount" class="text-[11px] text-slate-400"></p>
+            </div>
+            <button data-click="openSettings" class="py-2.5 rounded-xl bg-slate-800 border border-cyan-400/50 text-cyan-200 text-sm font-bold">Настройки</button>
             <button id="pauseSaveBtn" data-click="saveActiveLevelCopy" class="hidden py-2.5 rounded-xl bg-amber-400 text-slate-950 text-sm font-black">Сохранить себе</button>
             <button id="pauseExitBtn" data-click="exitLevel" class="py-2.5 rounded-xl bg-slate-800 text-sm font-bold">Выйти в меню</button>
         </div>
@@ -531,6 +587,7 @@
 <script src="js/physics.js"></script>
 <script src="js/skins.js"></script>
 <script src="js/objects.js"></script>
+<script src="js/manual.js"></script>
 <script src="js/scenery.js"></script>
 <script src="js/bot.js"></script>
 <script src="js/render.js"></script>
@@ -546,6 +603,8 @@
 <script src="js/modals.js"></script>
 <script src="js/rhythm-level.js"></script>
 <script src="js/music.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/complete.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

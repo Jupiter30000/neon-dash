@@ -9,6 +9,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
+    "docs": "node scripts/trigger-docs.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {

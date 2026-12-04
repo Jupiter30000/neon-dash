@@ -178,7 +178,8 @@ test('иконок хватает, они рисуются, у пауков ра
 });
 
 test('в редакторе, гараже и иконках нет эмодзи и встроенных обработчиков', () => {
-    const html = fs.readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+    const entry = ['../src/index.html', '../src/запускатель.html'].map(f => new URL(f, import.meta.url)).find(f => fs.existsSync(f));
+    const html = fs.readFileSync(entry, 'utf8');
     const region = html.slice(html.indexOf('id="editorScreen"'), html.indexOf('id="megaHackModal"'));
     for (const text of [region, read('editor'), read('skins'), read('garage')]) {
         assert.doesNotMatch(text, /\p{Extended_Pictographic}/u);
@@ -188,4 +189,46 @@ test('в редакторе, гараже и иконках нет эмодзи 
     for (const [, name] of (region + read('editor')).matchAll(/data-(?:click|input|change)="([A-Za-z]+)"/g)) {
         assert.ok(name === 'closeModal' || name === 'openTriggerGuideModal' || E.run(`typeof ${name}`) === 'function', name);
     }
+});
+
+test('цвет: канал и прямой цвет на выделенном, детали нет у декора, отмена возвращает и каналы', () => {
+    E.reset([block(3, 0), { x: 5, y: 3, type: 'deco_bar', w: 3, color: '#22d3ee' }, { x: 8, y: 0, type: 'trig_flash' }]);
+    E.run('editorColors = {}; selectAllEditor(); editorColorPart = "base"; addEditorChannel(); applyEditorColor(editorChannel)');
+    assert.deepEqual(E.json('editorObjects.map(o => o.base ?? null)'), [1, 1, null]);
+    assert.equal(E.run('editorObjects[1].color'), undefined);
+    E.run('editorColorPart = "detail"; applyEditorColor("#FF0000")');
+    assert.deepEqual(E.json('editorObjects.map(o => o.detail ?? null)'), ['#ff0000', null, null]);
+    E.run('setChannelColor("#123456")');
+    assert.equal(E.run('editorColors[1].color'), '#123456');
+    E.run('undoEditor()');
+    assert.notEqual(E.run('editorColors[1].color'), '#123456');
+    E.run('undoEditor(); undoEditor(); undoEditor()');
+    assert.deepEqual(E.json('[editorColors, editorObjects.map(o => o.base ?? null), editorObjects[1].color]'), [{}, [null, null, null], '#22d3ee']);
+});
+
+test('цвет: копирование и вставка, каналы переживают черновик, уровень и заготовку с занятым номером', () => {
+    E.reset([block(3, 0, { base: 1, detail: '#00ff00' }), block(6, 0)]);
+    E.run('editorColors = { 1: { color: "#111111", name: "A" } }; editorSelection = new Set([editorObjects[0]]); copyEditorColor(); editorSelection = new Set([editorObjects[1]]); pasteEditorColor()');
+    assert.deepEqual(E.json('[editorObjects[1].base, editorObjects[1].detail]'), [1, '#00ff00']);
+    assert.deepEqual(E.json('buildCurrentEditorLevelObj().colors'), { 1: { color: '#111111', name: 'A' } });
+    E.run('saveEditorDraft(); editorColors = {}; editorObjects = []; loadEditorDraft()');
+    assert.equal(E.run('editorColors[1].color'), '#111111');
+    E.run('selectAllEditor(); copyEditorSelection(); editorColors = { 1: { color: "#999999" } }; pasteEditorClipboard()');
+    assert.equal(E.run('editorColors[1].color'), '#999999');
+    assert.deepEqual(E.json('[...editorSelection].map(o => o.base)'), [2, 2]);
+    assert.equal(E.run('editorColors[2].color'), '#111111');
+});
+
+test('поворот объектов: на 45 и 90 градусов, зеркала, отмена; триггеры не крутятся', () => {
+    E.reset([{ x: 3, y: 0, type: 'spike' }, { x: 5, y: 0, type: 'trig_flash' }]);
+    E.run('selectAllEditor(); turnEditorObjects(90); turnEditorObjects(45)');
+    assert.deepEqual(E.json('editorObjects.map(o => o.rot ?? 0)'), [135, 0]);
+    E.run('flipEditorObjects("x")');
+    assert.deepEqual(E.json('[editorObjects[0].rot, editorObjects[0].flipX]'), [225, true]);
+    E.run('flipEditorObjects("x"); turnEditorObjects(-45); turnEditorObjects(-90)');
+    assert.deepEqual(E.json('editorObjects[0]'), { x: 3, y: 0, type: 'spike' });
+    E.run('undoEditor()');
+    assert.equal(E.run('editorObjects[0].rot'), 90);
+    E.run('resetEditorOrientation()');
+    assert.equal(E.run('editorObjects[0].rot'), undefined);
 });

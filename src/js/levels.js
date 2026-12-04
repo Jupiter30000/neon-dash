@@ -573,10 +573,14 @@ const LevelBuilder = (() => {
             for (let i = 0; i < 120; i++) {
                 const s = step(c, run, hold);
                 if (i % 7 === 3) spot(c, s);
-                if ((s.y - target) * dir >= 0 && i >= 2) break;
+                // Хотя бы три кадра в одну сторону, если это не уводит в пол или потолок
+                const next = s.y + dir * Math.abs(e.vy || 0) * DT;
+                if ((s.y - target) * dir >= 0 && (i >= 2 || next > 7.5 || next < 0.5)) break;
             }
         };
-        if (mode === 'wave') { leg(4.5); leg(2.5); leg(4.5); leg(3); leg(4.5); }
+        // Волна ломается мгновенно: чтобы на реакцию оставалось время, плечо зигзага растёт вместе со скоростью
+        const span = clamp(c.leg * Math.max(1, run.ent.speedMult) * 1.05, 2, 4.2);
+        if (mode === 'wave') { leg(5); leg(2); leg(5); leg(2); leg(5); }
         else fly(y, c.demon ? 30 : 62);
         const from = entry + v * (c.demon ? 0.32 : 0.7);
         let previous = run.ent.y;
@@ -600,15 +604,15 @@ const LevelBuilder = (() => {
                 if (mode === 'wave') {
                     const e = run.ent;
                     // Длинные пролёты демонской волны режутся на два поворота: частота нажатий вместо размаха
-                    if (c.demon && Math.abs(target - e.y) > c.leg * 1.9) {
+                    if (c.demon && Math.abs(target - e.y) > span * 1.9) {
                         const mid = (e.y + target) / 2;
-                        leg(mid + (target > e.y ? 0.5 : -0.5));
-                        leg(clamp(mid - (target > e.y ? 0.9 : -0.9), 1, 7));
+                        leg(clamp(mid + (target > e.y ? span : -span) / 2, 1, 7));
+                        leg(clamp(mid - (target > e.y ? span : -span) / 2, 1, 7));
                     }
-                    if (Math.abs(target - e.y) < c.leg) {
+                    if (Math.abs(target - e.y) < span) {
                         const dir = target >= e.y ? 1 : -1;
-                        target = e.y + dir * c.leg;
-                        if (target < 1 || target > 7) target = e.y - dir * c.leg;
+                        target = e.y + dir * span;
+                        if (target < 1 || target > 7) target = e.y - dir * span;
                     }
                     leg(clamp(target, 1, 7));
                 } else fly(target, Math.round((mode === 'ship' ? c.shipT : c.ufoT) * 60));
@@ -616,7 +620,7 @@ const LevelBuilder = (() => {
         }
         const to = run.ent.x;
         const tail = Math.round((c.demon ? 0.24 : 0.45) * 60);
-        if (mode === 'wave') { const end = run.ent.x + v * (c.demon ? 0.24 : 0.45); while (run.ent.x < end) { leg(clamp(run.ent.y + 1.2, 1, 6.5)); leg(clamp(run.ent.y - 1.2, 1.5, 7)); } }
+        if (mode === 'wave') { const end = run.ent.x + v * (c.demon ? 0.24 : 0.45); while (run.ent.x < end) { leg(clamp(run.ent.y + span * 0.8, 1, 6.5)); leg(clamp(run.ent.y - span * 0.8, 1.5, 7)); } }
         else fly(clamp(run.ent.y, 2, 5), tail);
         carve(c, run, style, mode, from, to);
     }
@@ -624,9 +628,9 @@ const LevelBuilder = (() => {
     function carve(c, run, style, mode, from, to) {
         const v = 10.8 * run.ent.speedMult;
         const mt = Math.max(0.1, v * c.win / 2 * (mode === 'ufo' ? 0.8 : 1));
-        // Волне нужен запас на реакцию: её коридор не сужается до предела даже у демонов
-        const tight = c.slack * (mode === 'wave' ? 0.9 : mode === 'ufo' ? 0.75 : 1) * (style === 'tunnel' ? 0.55 : 1);
-        const base = mode === 'wave' ? Math.max(tight, c.demon ? 0.3 : 0.62) : tight;
+        // Волна не сглаживает ошибок: запас на реакцию даёт ширина коридора, даже у демонов
+        const tight = c.slack * (mode === 'wave' ? 0.95 : mode === 'ufo' ? 0.75 : 1) * (style === 'tunnel' ? 0.55 : 1);
+        const base = mode === 'wave' ? Math.max(tight, c.demon ? 0.34 : 0.8) : tight;
         const ramp = v * (c.demon ? 0.5 : 0.8), a = Math.ceil(from), b = Math.floor(to);
         const funnel = x => (c.demon ? 5 : 7) * Math.max(0, 1 - (x - a) / ramp) + (c.demon ? 3 : 5) * Math.max(0, 1 - (b - x) / (v * (c.demon ? 0.18 : 0.3)));
         const bounds = [];
@@ -1026,6 +1030,125 @@ const LevelBuilder = (() => {
         }
     }
 
+    // ---------- Цвет и новое убранство ----------
+    // Отдельный проход по готовому уровню со своей случайностью: геометрию, монеты и сложность он не меняет.
+    // Каналы: 1 грани блоков, 2 грани опасностей, 3 светящаяся заливка, 5 и 6 два цвета декора, 7 вспышки
+    const FINISHES = ['neon', 'theme', 'white', 'mix'];
+    const MIX_BLOCKS = ['block_tile', 'block_panel', 'block_stripes', 'block_gem', 'block_chrome', 'block_grid'];
+    const shade = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+
+    function paint(c, objects, spans, length) {
+        const { spec } = c;
+        const palOf = i => PALETTES[spec.pal[i % spec.pal.length]];
+        const first = palOf(0);
+        const colors = {
+            1: { color: first[0], name: 'Грани блоков' }, 2: { color: c.alt, name: 'Грани опасностей' },
+            3: { color: shade(first[0], 0.8), name: 'Заливка неона' }, 5: { color: first[0], name: 'Декор' },
+            6: { color: c.alt, name: 'Декор второй' }, 7: { color: shade(c.alt, 0.7), name: 'Вспышки' }
+        };
+        const taken = new Set(objects.flatMap(o => [o.group, o.target]).filter(Boolean));
+        const free = [];
+        for (let id = 99; id > 0; id--) if (!taken.has(id)) free.push(id);
+        const extra = [];
+        const put = (x, y, type, props) => {
+            if (x >= 0 && x <= length) extra.push({ x: Math.round(x), y, type, ...props });
+        };
+        const sec = cells => Math.max(0.5, Math.min(10, Math.round(cells / 10.8 * 10) / 10));
+        spans.forEach(({ from, to, section }, index) => {
+            const rng = seededRng(spec.seed * 53 + index * 389 + 11);
+            for (let i = 0; i < 4; i++) rng();
+            const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
+            const pal = palOf(section.index);
+            const x = Math.round(from), len = Math.round(to - from);
+            const drop = section.flags.includes('!') || section.flags.includes('*');
+            const star = section.flags.includes('*');
+            const finish = FINISHES[(spec.seed + section.index) % FINISHES.length];
+            const mix = MIX_BLOCKS[(spec.seed * 3 + section.index) % MIX_BLOCKS.length];
+            const style = c.style.blocks;
+            const here = objects.filter(o => o.x >= from && o.x < to);
+
+            // Отделка секции: одна клетка — по-прежнему один полный блок, меняются только материал и цвет
+            const blocks = here.filter(o => style.includes(o.type));
+            const cells = new Set(blocks.map(o => `${o.x},${o.y}`));
+            for (const o of blocks) {
+                const row = cells.has(`${o.x - 1},${o.y}`) || cells.has(`${o.x + 1},${o.y}`);
+                const column = cells.has(`${o.x},${o.y - 1}`) || cells.has(`${o.x},${o.y + 1}`);
+                if (finish === 'neon') {
+                    o.type = row && !column ? (section.index % 2 ? 'block_neon_bar' : 'block_neon_h') : (o.x + o.y) % 5 === 0 ? 'block_neon_fill' : 'block_neon';
+                    if (o.type === 'block_neon_fill') o.base = 3;
+                } else if (finish === 'white') o.type = row && !column && o.x % 4 === 0 ? 'block_neon_bar' : 'block_white';
+                else if (finish === 'mix' && (row || (o.x + o.y) % 3 === 0)) o.type = mix;
+                o.detail = 1;
+            }
+            for (const o of here) if (/^(spike|saw)/.test(o.type)) o.detail = 2;
+            // Декор секции переходит на каналы и перекрашивается вместе с ними
+            for (const o of here) {
+                if (!/^(deco_|neon_)/.test(o.type) || !o.color) continue;
+                const channel = o.color === pal[0] ? 5 : o.color === c.alt ? 6 : 0;
+                if (channel) { o.base = channel; delete o.color; }
+            }
+
+            put(x, 8, 'trig_channel', { channel: 1, color: pal[0], dur: 1.2 });
+            put(x, 7, 'trig_channel', { channel: 5, color: pal[0], dur: 1.5 });
+            put(x + 1, 8, 'trig_channel', { channel: 3, color: shade(pal[0], 0.8), dur: 1 });
+            put(x + 1, 7, 'trig_channel', { channel: 6, color: palOf(section.index + 1)[0], dur: 2, ease: 'sineInOut' });
+
+            // Новое убранство в дальних слоях и под потолком
+            const tone = () => rng() < 0.6 ? 5 : rng() < 0.6 ? 6 : 7;
+            const add = (at, y, type, props) => { if (at < to + 2) put(at, y, type, { base: tone(), ...props }); };
+            const kit = [
+                at => add(at, int(2, 9), 'deco_neon_line', { w: int(5, 12), depth: int(0, 2) }),
+                at => add(at, int(2, 6), 'deco_neon_frame', { w: int(3, 6), h: int(2, 4), depth: int(1, 2), ...(rng() < 0.3 ? { rot: 45 } : {}) }),
+                at => add(at, int(1, 7), 'deco_plate', { w: int(2, 4), h: int(1, 3), depth: 2 }),
+                at => add(at, rng() < 0.5 ? 0 : int(9, 10), 'deco_stripes', { w: int(3, 6), h: 1, depth: 1 }),
+                at => add(at, int(3, 7), 'deco_dots', { w: int(4, 7), h: int(2, 3), depth: 2 }),
+                at => add(at, int(4, 9), 'deco_gear', { w: int(1, 3), depth: int(1, 2) }),
+                at => add(at, 8, 'deco_lantern', { h: int(2, 3), depth: 0 }),
+                at => add(at, int(0, 2) * 4, 'deco_pipes', { w: int(4, 8), depth: 2 }),
+                at => add(at, int(3, 6), 'deco_screen', { w: int(4, 6), h: 3, depth: 2 }),
+                at => add(at, int(5, 8), 'deco_stars', { w: int(5, 9), h: int(3, 4), depth: 1 }),
+                at => add(at, int(3, 9), 'deco_halo', { w: int(2, 4), depth: int(1, 2) })
+            ];
+            const own = [0, 1, 2, 3].map(k => kit[(spec.seed + section.index * 3 + k * (1 + spec.seed % 2) * 2 + k) % kit.length]);
+            for (let at = x + int(3, 8), k = 0; at < x + len; at += int(7, 11), k++) own[k % own.length](at);
+
+            // Живая конструкция секции: волна, вращение со стопом или прыжки в такт
+            const act = (spec.seed + section.index) % 3;
+            const group = len > 30 && free.length ? free.pop() : 0;
+            if (group) {
+                if (act === 0) {
+                    for (let at = x + 24, k = 0; k < 8 && at < to - 2; at += 3, k++) put(at, 8, 'deco_neon_frame', { w: 2, h: 1, depth: 0, base: 7, group });
+                    put(x + 6, 6, 'trig_wave', { target: group, dy: 1, dur: 0.9, value: Math.min(20, Math.max(3, Math.round(len / 12))) });
+                } else if (act === 1) {
+                    for (let at = x + 22, k = 0; k < 5 && at < to - 2; at += 8, k++) put(at, k % 2 ? 9 : 7, 'deco_gear', { w: 2, depth: 0, base: 6, group });
+                    put(x + 6, 6, 'trig_spin', { target: group, value: section.index % 2 ? -0.5 : 0.75, dur: sec(len) });
+                    put(x + Math.round(len * 0.7), 6, 'trig_stop', { target: group });
+                } else {
+                    for (let at = x + 20, k = 0; k < 6 && at < to - 2; at += 6, k++) put(at, 8, 'deco_halo', { w: 2, depth: 0, base: 7, group });
+                    put(x + 6, 6, 'trig_beatpop', { target: group, value: 0.3, dur: sec(len - 8) });
+                }
+            }
+
+            // Свет секции
+            const light = (spec.seed + section.index * 2) % 4;
+            if (drop) {
+                put(x + 3, 6, 'trig_bloom', { value: star ? 0.9 : 0.6, dur: 0.6 });
+                put(x + 4, 6, 'trig_edge', { color: pal[0], value: 0.6, dur: 1.8 });
+                put(x + 5, 6, 'trig_chpulse', { channel: 7, color: '#ffffff', value: 4, dur: sec(len * 0.5) });
+                put(x + len - 4, 6, 'trig_bloom', { value: 0, dur: 1 });
+            }
+            if (light === 0) put(x + 10, 5, 'trig_spotlight', { color: pal[0], value: 3 + section.index % 3, dur: sec(len - 16) });
+            else if (light === 1) put(x + 9, 5, 'trig_chcycle', { channel: 6, value: 1, dur: sec(len * 0.6) });
+            else if (light === 2) put(x + 2, 5, 'trig_glitch', { value: star ? 0.6 : 0.35, dur: 0.5 });
+            else put(x + 12, 5, 'trig_chpulse', { channel: 5, color: '#ffffff', value: 3, dur: 2.4 });
+            if (star) put(x + 8, 4, 'trig_chcycle', { channel: 7, value: 3, dur: sec(len - 12) });
+        });
+        const end = length - 27;
+        for (const channel of [1, 3, 5, 6]) put(end, 8, 'trig_channel', { channel, color: channel === 6 ? '#fb923c' : '#facc15', dur: 0.6 });
+        for (const o of extra) objects.push(o);
+        return colors;
+    }
+
     // «режим.стиль[флаги]: слова» — секции через « / »
     function parse(script) {
         return script.split('/').map((part, index) => {
@@ -1051,6 +1174,7 @@ const LevelBuilder = (() => {
         c.alt = PALETTES[spec.pal[spec.pal.length - 1]][0];
         c.section = 0;
         let speed = 1, mode = 'cube', gscale = 1;
+        const spans = [];
         // Демон начинается сразу: без долгого пустого разбега
         if (c.demon) c.x = 7;
         for (const section of sections) {
@@ -1090,6 +1214,7 @@ const LevelBuilder = (() => {
             direct(c, section, x0, c.x);
             decorate(c, x0, c.x, PALETTES[spec.pal[section.index % spec.pal.length]]);
             layers(c, x0, c.x, PALETTES[spec.pal[section.index % spec.pal.length]], section.index);
+            spans.push({ from: x0, to: c.x, section });
             // Разбег перед следующей секцией: после полёта нужно успеть спуститься и осмотреться
             c.x += c.demon ? Math.ceil(10.8 * speed * (flying ? 0.24 : 0.04)) + 1 : Math.ceil(10.8 * speed * (flying ? 0.5 : 0.12)) + 2;
         }
@@ -1116,7 +1241,9 @@ const LevelBuilder = (() => {
         const placed = objects.filter(o => o.x >= 0 && o.x <= length && o.y >= 0 && o.y <= 11);
         // Триггер, чьей группе не досталось ни одного объекта, ничего не делает: убираем
         const groups = new Set(placed.map(o => o.group).filter(Boolean));
-        return { length, objects: placed.filter(o => !o.target || groups.has(o.target)), layout: sections.map(s => `${s.mode}.${s.style}`), errors: c.errors, guide: c.guide };
+        const kept = placed.filter(o => !o.target || groups.has(o.target));
+        const colors = paint(c, kept, spans, length);
+        return { length, colors, objects: kept, layout: sections.map(s => `${s.mode}.${s.style}`), errors: c.errors, guide: c.guide };
     }
 
     // Уровень, чья геометрия строится при первом обращении: физика к этому моменту уже загружена
@@ -1128,6 +1255,7 @@ const LevelBuilder = (() => {
             ...meta,
             script: spec.script,
             get length() { return get().length; },
+            get colors() { return get().colors; },
             get objects() { return get().objects; },
             get layout() { return get().layout; },
             get buildErrors() { return get().errors; }
@@ -1155,6 +1283,9 @@ function parseScript(line) {
     return { name, theme, pal, motifs: motifs.split(','), appear, fx, script };
 }
 
+// Уровни, которым выпала неудачная раскладка (лазейка мимо препятствий или слишком вялый участок): другое зерно
+const RESEED = { off_70: 1, off_125: 1, off_115: 1 };
+
 function generateOfficialLevels() {
     const make = (meta, line, seed) => {
         // Santa's Extreme Gift — первый демон в списке: он сразу настоящий Extreme
@@ -1171,7 +1302,7 @@ function generateOfficialLevels() {
         const num = i + 6;
         const [diff, stars, tier] = [['Normal', 3, 'easy'], ['Hard', 5, 'hard'], ['Harder', 7, 'hard'], ['Insane', 9, 'hard'], ['Demon', 10, 'demon']][i % 5];
         const demonRank = tier === 'demon' ? DEMON_RANKS[Math.floor(i / 5) % DEMON_RANKS.length] : null;
-        list.push(make({ id: `off_${num}`, num, diff: demonRank || diff, demonRank, stars, tier, isXmas: false }, OFFICIAL_SCRIPTS[i], 500 + i * 53));
+        list.push(make({ id: `off_${num}`, num, diff: demonRank || diff, demonRank, stars, tier, isXmas: false }, OFFICIAL_SCRIPTS[i], 500 + i * 53 + (RESEED[`off_${num}`] || 0)));
     }
     return list;
 }

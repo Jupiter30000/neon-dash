@@ -700,19 +700,36 @@ const Hack = (() => {
             g.strokeRect(px(pos.x - hw), py(pos.y + hh), hw * 2 * v.cell, hh * 2 * v.cell);
         };
         const type = obj.type;
-        if (type === 'spike' || type === 'spike_down') box(player.mini ? 0.28 : 0.36, player.mini ? 0.34 : 0.44, '#ff3b3b');
-        else if (type === 'spike_small' || type === 'spike_small_down') {
-            const low = type === 'spike_small' ? -0.55 : -0.15;
-            g.strokeStyle = '#ff3b3b';
-            g.strokeRect(px(pos.x - 0.3 * size), py(pos.y + (low + 0.7) * size), 0.6 * size * v.cell, 0.7 * size * v.cell);
-        } else if (SAW_RADIUS[type]) {
+        const outline = (points, color) => {
+            g.strokeStyle = color;
+            g.beginPath();
+            points.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](px(pos.x + x * size), py(pos.y + y * size)));
+            g.closePath();
+            g.stroke();
+        };
+        // Зона в собственных осях объекта: поворот и вращение крутят её вместе с ним
+        const spin = obj.rig && obj.rig.spin.length ? groupShift(obj, player.x).spin : 0;
+        const local = (x0, y0, x1, y1, color) => outline([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => orientPoint(obj, x, y, (obj.rot || 0) + spin)), color);
+        if (type === 'spike' || type === 'spike_down') {
+            const w = player.mini ? 0.28 : 0.36, h = player.mini ? 0.34 : 0.44;
+            local(-w, -h, w, h, '#ff3b3b');
+        } else if (type === 'spike_small') local(-0.3, -0.55, 0.3, 0.15, '#ff3b3b');
+        else if (type === 'spike_small_down') local(-0.3, -0.15, 0.3, 0.55, '#ff3b3b');
+        else if (SAW_RADIUS[type]) {
             g.strokeStyle = '#ff3b3b';
             g.beginPath();
             g.arc(px(pos.x), py(pos.y), (SAW_RADIUS[type] * size + (player.mini ? 0.18 : 0.3)) * v.cell, 0, Math.PI * 2);
             g.stroke();
         }
-        else if (type.startsWith('block_')) box(0.92, 0.96, '#3b82f6');
-        else if (type === 'slope_45') {
+        else if (type === 'block_slab') {
+            const slab = slabShape(obj), w = 0.42 + slab.hw, h = 0.46 + slab.hh;
+            outline([[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => [x + slab.ox, y + slab.oy]), '#3b82f6');
+        } else if (type.startsWith('block_')) box(0.92, 0.96, '#3b82f6');
+        else if (type === 'slope_45' && isTurned(obj)) {
+            const shape = slopeShape(obj), sign = shape.floor ? 1 : -1, over = shape.rising ? 0.18 : 0.26;
+            const edge = [[-0.92, 0], [-0.5, 0], [0.5, 1], [0.92, 1]].map(([x, p]) => [shape.rising ? x : -x, (p + over) * sign]);
+            outline([...edge, [shape.rising ? 0.92 : -0.92, -0.45 * sign], [shape.rising ? -0.92 : 0.92, -0.45 * sign]], '#22c55e');
+        } else if (type === 'slope_45') {
             g.strokeStyle = '#22c55e';
             g.beginPath();
             const corner = [[-0.92, -0.45], [-0.92, 0.18], [-0.5, 0.18], [0.5, 1.18], [0.92, 1.18], [0.92, -0.45]];
@@ -720,7 +737,7 @@ const Hack = (() => {
             g.closePath();
             g.stroke();
         } else if (type.startsWith('orb_')) box(1.15, 1.25, '#facc15');
-        else if (type.startsWith('pad_')) box(0.85, 1.1, '#e879f9');
+        else if (type.startsWith('pad_')) local(-0.85, -1.1, 0.85, 1.1, '#e879f9');
         else if (type === 'coin') box(0.75, 0.85, '#fde68a');
         else if (/^(portal_|speed_|grav_|size_|tp_)/.test(type)) {
             g.strokeStyle = 'rgba(74, 222, 128, 0.7)';

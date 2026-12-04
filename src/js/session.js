@@ -54,6 +54,7 @@ function pauseGame() {
     if (gameState !== 'PLAYING' || paused) return;
     const level = activeLevel;
     document.getElementById('pauseSaveBtn').classList.toggle('hidden', !(level.id === 'shared' || String(level.id).startsWith('community_')));
+    if (typeof updatePauseMenu === 'function') updatePauseMenu();
     setPaused(true);
 }
 

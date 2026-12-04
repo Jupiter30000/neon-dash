@@ -389,3 +389,30 @@ body.mh-hidehud #mhButton { opacity: 0.3; }
 
 /* Название уровня и проценты читаются и на фоне светлого потолка */
 #playingLevelTitle, #playingProgressText { text-shadow: 0 0 3px #020617, 0 1px 2px #020617, 0 0 10px #020617; }
+
+/* Меню цвета и поворот объектов */
+.ed-turn .ed-btn { flex: 1 1 7rem; }
+.ed-parts .ed-btn { flex: 1 1 0; }
+.ed-color-row { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: 0.3rem; }
+.ed-channel .ed-chip { justify-content: flex-start; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ed-chip i { flex: 0 0 1.5rem; height: 1.5rem; border-radius: 0.4rem; border: 2px solid rgba(255, 255, 255, 0.55); }
+.ed-input:disabled { opacity: 0.4; }
+
+/* Справочник триггеров */
+.tg-section { margin-top: 0.6rem; font-size: 0.8rem; font-weight: 900; color: #f0abfc; }
+.tg-item { border-radius: 0.9rem; background: #0f172a; border: 1px solid #1e293b; }
+.tg-item summary { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0.35rem 0.7rem; cursor: pointer; font-weight: 800; color: #fff; list-style: none; }
+.tg-item summary i { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2rem; height: 1.8rem; padding: 0 0.3rem; border-radius: 999px; border: 2px solid; background: #020617; font-style: normal; font-size: 0.65rem; font-weight: 900; }
+.tg-item[open] { border-color: #d946ef; }
+.tg-body { display: flex; flex-direction: column; gap: 0.45rem; padding: 0 0.8rem 0.8rem; }
+.tg-body dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr); gap: 0.35rem 0.7rem; }
+.tg-body dt { font-weight: 800; color: #fde047; }
+.tg-body dd small { display: block; color: #94a3b8; }
+.tg-body ol { list-style: decimal; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.tg-note { color: #7dd3fc; }
+
+/* Экран настроек */
+.set-title { margin-top: 0.5rem; font-weight: 900; font-size: 0.8rem; color: #f0abfc; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; padding: 0.35rem 0.75rem; border-radius: 0.8rem; background: #0f172a; font-weight: 700; }
+.set-input { min-width: 0; width: 11rem; max-width: 55%; padding: 0.35rem 0.5rem; border-radius: 0.6rem; background: #020617; border: 1px solid #334155; color: #fff; }
+.set-note { color: #94a3b8; line-height: 1.4; padding: 0 0.25rem; }

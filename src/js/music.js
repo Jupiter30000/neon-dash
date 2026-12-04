@@ -225,6 +225,10 @@ const Music = (() => {
     // ---------- Тракт: каналы -> шина (+ реверберация) -> компрессор -> мягкий ограничитель ----------
     let rig = null;
 
+    function setVolume(value) {
+        if (rig) rig.volume.gain.value = value;
+    }
+
     function master() {
         if (rig && rig.ctx === audioCtx) return rig;
         const comp = audioCtx.createDynamicsCompressor();
@@ -239,7 +243,11 @@ const Music = (() => {
         limiter.curve = shape(x => Math.abs(x) < 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((Math.abs(x) - 0.7) / 0.28)));
         comp.connect(trim);
         trim.connect(limiter);
-        limiter.connect(audioCtx.destination);
+        // Громкость музыки из настроек
+        const volume = audioCtx.createGain();
+        volume.gain.value = typeof gfx === 'undefined' ? 1 : gfx.music;
+        limiter.connect(volume);
+        volume.connect(audioCtx.destination);
 
         const rate = audioCtx.sampleRate;
         const impulse = audioCtx.createBuffer(2, Math.floor(rate * 1.7), rate);
@@ -253,7 +261,7 @@ const Music = (() => {
                 data[i] = t < 0.012 ? 0 : low * Math.exp(-t / 0.42);
             }
         }
-        rig = { ctx: audioCtx, input: comp, impulse };
+        rig = { ctx: audioCtx, input: comp, impulse, volume };
         return rig;
     }
 
@@ -1199,7 +1207,7 @@ const Music = (() => {
     window.addEventListener('load', updateButton);
     setInterval(tick, 25);
 
-    return { toggle, arrange, compose, sectionAt, barNotes, render };
+    return { setVolume, toggle, arrange, compose, sectionAt, barNotes, render };
 })();
 
 function toggleMusic() {
