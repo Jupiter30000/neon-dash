@@ -62,7 +62,10 @@ async function openPublishModal(level) {
     let code;
     try { code = await LevelFormat.encode(level); }
     catch (e) { return showToast(`Ошибка: ${e.message}`); }
-    const link = `${location.origin}${location.pathname}#level=${code}`;
+    // В приложении адрес окна свой, поэтому ссылка ведёт на сайт игры
+    const [owner, name] = REPO.split('/');
+    const site = location.protocol === 'neondash:' ? `https://${owner.toLowerCase()}.github.io/${name}/` : `${location.origin}${location.pathname}`;
+    const link = `${site}#level=${code}`;
     document.getElementById('publishLinkInput').value = link;
     const base = `https://github.com/${REPO}/issues/new?template=level.yml&title=${encodeURIComponent(`Уровень: ${level.name}`)}`;
     const full = `${base}&code=${code}`;
