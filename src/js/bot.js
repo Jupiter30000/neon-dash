@@ -178,7 +178,8 @@ const Bot = (() => {
         const coin = p.coins.find(c => c.x > e.x - 0.5 && c.x < e.x + 22 && !node.got.includes(c));
         if (coin) target = coin.y;
         if (e.mode === 'wave') {
-            const diff = (target - e.y) * e.grav;
+            // С учётом плавного поворота: волна ещё немного проедет по инерции
+            const diff = (target - (e.y + e.vy * 0.07)) * e.grav;
             return Math.abs(diff) < 0.7 ? node.hold : diff > 0;
         }
         if (e.mode === 'ship') return (target - (e.y + e.vy * 0.22)) * e.grav > 0;

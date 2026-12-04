@@ -2,10 +2,10 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-export function loadGame() {
+export function loadGame(root = new URL('../src/js/', import.meta.url)) {
     const el = () => ({ classList: { add() {}, remove() {} }, style: {} });
     const context = vm.createContext({ document: { getElementById: el } });
-    const read = n => fs.readFileSync(new URL(`../src/js/${n}.js`, import.meta.url), 'utf8').replace("'use strict';", '');
+    const read = n => fs.readFileSync(new URL(`${n}.js`, root), 'utf8').replace("'use strict';", '');
     const ranks = read('state').match(/const DEMON_RANKS = \[[\s\S]*?\];/)[0];
     const prelude = `const mhState = { noclip: false, botEnabled: false };
         const userStats = {}; let gameState = 'PLAYING'; ${ranks}
@@ -28,7 +28,18 @@ export function loadGame() {
 
     // decide — раз в сколько кадров (1/60 с) можно менять нажатие: проверяем, что не нужна покадровая точность.
     // coins — искать только прохождения, на которых собраны все монеты
-    function solve(level, decide, { cap = 400000, coins = false } = {}) {
+    function solve(level, decide, { cap = 400000, coins = false, guided = false } = {}) {
+        // Эталонная хореография генератора как первая догадка: прохождение выходит «человеческим»,
+        // без лишних нажатий. Если догадка не годится, перебор идёт дальше как обычно
+        const guide = guided ? level.guide : null;
+        const refHold = p => {
+            let lo = 0, hi = guide.length;
+            while (lo < hi) { const mid = (lo + hi) >> 1; if (guide[mid][0] < p.x - 0.02) lo = mid + 1; else hi = mid; }
+            const reach = p.x + 10.8 * p.speedMult * decide * DT - 0.02;
+            let on = 0, all = 0;
+            for (let i = lo; i < guide.length && guide[i][0] < reach; i++) { all++; on += guide[i][1]; }
+            return p.mode === 'ship' || p.mode === 'wave' ? on * 2 > all : on > 0;
+        };
         const { all, windowAt } = prepare(level);
         const wanted = coins ? all.filter(o => o.type === 'coin') : [];
         const seen = new Set();
@@ -39,7 +50,7 @@ export function loadGame() {
             const near = windowAt(s.p.x);
             activeLevel.objects = near;
             // Порядок: сначала проверяется «не нажимать» (вершина стека)
-            for (const hold of [true, false]) {
+            for (const hold of guide && refHold(s.p) ? [false, true] : [true, false]) {
                 for (const o of near) o.used = false;
                 for (const i of s.used) all[i].used = true;
                 player = { ...s.p }; dashActive = s.dash && hold;
@@ -132,6 +143,95 @@ export function loadGame() {
         return { presses: edges.length / (solution.frames / 60), count: widths.length, window: tight.reduce((a, b) => a + b, 0) / (tight.length || 1) };
     }
 
+    // Как уровень ощущается человеком: какие нажатия обязательны, насколько широко окно каждого
+    // и сколько можно отдыхать. Считается по прохождению, найденному вдоль эталонной хореографии
+    function human(level, solution) {
+        const { all, windowAt } = prepare(level);
+        const frames = solution.holds.flatMap(h => Array(solution.decide).fill(h));
+        const edges = [];
+        let down = false;
+        frames.forEach((h, f) => { if (h !== down) edges.push(f); down = h; });
+        const run = (state, from, to, input) => {
+            player = { ...state.p };
+            dashActive = state.dash;
+            const mine = new Set(state.used);
+            let prev = from > 0 ? input(from - 1) : false;
+            for (let f = from; f < to && !player.dead && player.x < level.length; f++) {
+                const hold = input(f);
+                activeLevel.objects = windowAt(player.x);
+                for (const o of activeLevel.objects) o.used = mine.has(o.id_);
+                if (!hold) dashActive = false;
+                if (hold && !prev) handleActionPress(true);
+                stepEntityPhysics(player, DT, hold);
+                for (const o of activeLevel.objects) if (o.used) mine.add(o.id_);
+                prev = hold;
+            }
+            return { p: player, dash: dashActive, used: mine };
+        };
+        const states = [];
+        let state = { p: createFreshEntity(), dash: false, used: new Set() };
+        for (let f = 0; f < frames.length; f++) {
+            states.push(state);
+            state = run(state, f, f + 1, i => frames[i] || false);
+            if (state.p.dead) return null;
+        }
+        const clicks = [], widths = [], modes = {};
+        for (let n = 0; n < edges.length; n++) {
+            const edge = edges[n], mode = states[edge].p.mode, flight = mode === 'ship' || mode === 'wave';
+            const value = frames[edge];
+            if (!flight && !value) continue;
+            const next = edges[n + 1] ?? frames.length;
+            const low = n ? edges[n - 1] + 1 : 1;
+            const start = Math.max(0, Math.min(edge, low) - 1);
+            const alive = (from, to, input) => !run(states[from], from, Math.min(frames.length, to), input).p.dead;
+            // Обязательно ли действие: без него (в полёте — без пары фронтов) игрок вскоре гибнет
+            const without = flight ? i => (i >= edge && i < next ? !value : frames[i] || false) : i => (i >= edge && i < next ? false : frames[i] || false);
+            if (alive(Math.max(0, edge - 1), edge + 75, without)) continue;
+            let survives;
+            if (flight) {
+                const high = next - 1, horizon = Math.min(edge + 45, edges[n + 3] ?? frames.length);
+                survives = shift => {
+                    const at = edge + shift;
+                    if (at < low || at > high) return false;
+                    const from = Math.max(0, Math.min(edge, at) - 1);
+                    return alive(from, horizon, i => (i >= Math.min(edge, at) && i < Math.max(edge, at) ? (shift > 0 ? !value : value) : frames[i] || false));
+                };
+            } else {
+                const length = next - edge, high = (edges[n + 2] ?? frames.length) - 1;
+                survives = shift => {
+                    const at = edge + shift;
+                    if (at < low || at + length > high + 1) return false;
+                    const from = Math.max(0, Math.min(edge, at) - 1);
+                    return alive(from, Math.min(edge + 45, high), i => (i >= at && i < at + length ? true : i >= low && i < high ? false : frames[i] || false));
+                };
+            }
+            let width = 1;
+            for (let k = 1; k <= 12 && survives(k); k++) width++;
+            for (let k = -1; k >= -12 && survives(k); k--) width++;
+            widths.push(width * 1000 / 60);
+            clicks.push(edge / 60);
+            modes[mode] = (modes[mode] || 0) + 1;
+        }
+        // Нажатия: фронт вниз; в полёте действие — это и нажатие, и отпускание
+        const times = clicks.slice().sort((a, b) => a - b);
+        const gaps = times.map((t, i) => [t - (times[i - 1] || 0), times[i - 1] || 0, t, states[Math.round((times[i - 1] || 0) * 60)].p.mode, Math.round(states[Math.round((times[i - 1] || 0) * 60)].p.x)]);
+        const last = times[times.length - 1] || 0;
+        const presses = times.filter(t => frames[Math.round(t * 60)]).length;
+        let rest = times[0] || 0, rests = 0;
+        for (let i = 1; i < times.length; i++) {
+            rest = Math.max(rest, times[i] - times[i - 1]);
+            if (times[i] - times[i - 1] > 1) rests += times[i] - times[i - 1];
+        }
+        const sorted = widths.slice().sort((a, b) => a - b);
+        const share = limit => widths.filter(w => w <= limit + 0.1).length / (widths.length || 1);
+        return {
+            seconds: solution.frames / 60, actions: times.length / (last || 1), cps: presses / (last || 1), median: sorted[sorted.length >> 1] || 999,
+            tight83: share(83.4), tight50: share(50), one: share(17), two: share(34), tightPerSec: widths.filter(w => w <= 100.1).length / (last || 1),
+            rest, gaps, resting: rests / (last || 1), first: times[0] ?? 99,
+            early: times.filter(t => t < 15).length / 15, modes
+        };
+    }
+
     function launchProbe(level) {
         activeLevel = JSON.parse(JSON.stringify(level));
         activeLevel.objects.forEach(o => { o.used = false; });
@@ -157,7 +257,7 @@ export function loadGame() {
         for (let i = 0; i < 12; i++) { step(); if (player.grav === -1) buffered = true; }
         return { firstStep, flightFrames, buffered, rolls: player.rot !== rot && player.rot % 90 !== 0 };
     }
-    globalThis.api = { levels: generateOfficialLevels(), weekly: typeof WEEKLY_LEVELS === 'undefined' ? [] : WEEKLY_LEVELS, solve, windows, ballProbe, DEMON_RANKS, LevelBuilder, rawStep: (level, steps, hold) => { launchProbe(level); for (let i = 0; i < steps; i++) stepEntityPhysics(player, DT, hold, true); return player; }, physics: { linkLevel, objectOffsetX, objectOffsetY, isToggledOff, easeValue, createFreshEntity } };`;
+    globalThis.api = { levels: generateOfficialLevels(), weekly: typeof WEEKLY_LEVELS === 'undefined' ? [] : WEEKLY_LEVELS, solve, windows, human, ballProbe, DEMON_RANKS, LevelBuilder, rawStep: (level, steps, hold) => { launchProbe(level); for (let i = 0; i < steps; i++) stepEntityPhysics(player, DT, hold, true); return player; }, physics: { linkLevel, objectOffsetX, objectOffsetY, isToggledOff, easeValue, createFreshEntity } };`;
     // Всё внутри функции: обращения к глобальным именам vm-контекста на порядок медленнее локальных
     const code = ['(() => {', prelude, read('level-format'), read('levels'), read('weekly'), read('physics'), solver, '})();'].join('\n').replace("if (typeof module !== 'undefined') module.exports = LevelFormat;", '');
     vm.runInContext(code, context);

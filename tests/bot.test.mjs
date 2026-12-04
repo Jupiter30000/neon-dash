@@ -13,7 +13,9 @@ function load() {
     const read = n => fs.readFileSync(new URL(`../src/js/${n}.js`, import.meta.url), 'utf8').replace("'use strict';", '');
     const code = `(() => {
         const mhState = { noclip: false, botEnabled: true, botCoins: false, botHorizon: 6, frameStepper: false, speed: 1 };
-        const userStats = {}, DEMON_RANKS = Array.from({ length: 30 }, (_, i) => 'Demon ' + i);
+        const userStats = {};
+        // Настоящие ранги: от них зависит геометрия демонов
+        ${read('state').match(/const DEMON_RANKS = \[[\s\S]*?\];/)[0]}
         let gameState = 'MENU', finished = false;
         function playSfx() {}
         const hideAllScreens = () => {}, showToast = () => {}, completeLevel = () => { finished = true; gameState = 'MENU'; };

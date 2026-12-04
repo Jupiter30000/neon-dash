@@ -58,12 +58,12 @@ const LevelBuilder = (() => {
         const curve = (easy, insane, first, last) => demon ? lerp(first, last, k) : lerp(easy, insane, k);
         return {
             D, demon, k,
-            win: curve(0.27, 0.15, 0.14, 0.04),
-            rest: curve(0.5, 0.2, 0.15, 0),
-            slack: curve(1.35, 0.7, 0.62, 0.06),
-            shipT: curve(0.95, 0.68, 0.66, 0.46),
-            ufoT: curve(0.9, 0.62, 0.6, 0.42),
-            leg: curve(3.2, 2.1, 1.9, 0.85),
+            win: curve(0.27, 0.15, 0.1, 0.028),
+            rest: curve(0.5, 0.2, 0.03, 0),
+            slack: curve(1.35, 0.7, 0.5, 0.08),
+            shipT: curve(0.95, 0.68, 0.52, 0.34),
+            ufoT: curve(0.9, 0.62, 0.44, 0.3),
+            leg: curve(3.2, 2.1, 2.2, 1.5),
             maxRun: demon ? 12 : 1 + Math.round(D * 6),
             speed: demon ? 2 + Math.min(1.8, k * 1.9) : D < 0.05 ? 0.5 : D < 0.45 ? 1 : 2
         };
@@ -82,7 +82,8 @@ const LevelBuilder = (() => {
         const rng = seededRng(spec.seed);
         for (let i = 0; i < 4; i++) rng();
         const style = THEME_STYLE[spec.theme];
-        const c = { spec, rng, style, theme: spec.theme, objs: [], cells: new Set(), spots: [], errors: [], x: 12, group: 1, deco: 80, speed: 1, mode: 'cube', gscale: 1, ...tuning(spec.D) };
+        const c = { spec, rng, style, theme: spec.theme, objs: [], guide: [], cells: new Set(), spots: [], errors: [], x: 12, group: 1, deco: 80, speed: 1, mode: 'cube', gscale: 1, ...tuning(spec.D) };
+        c.orbPace = c.demon ? 1 - c.k * 0.3 : 1;
         c.int = (a, b) => a + Math.floor(rng() * (b - a + 1));
         c.pick = list => list[Math.floor(rng() * list.length)];
         c.put = (x, y, type, extra) => {
@@ -126,6 +127,7 @@ const LevelBuilder = (() => {
     }
 
     function step(c, run, hold = false) {
+        c.guide.push([run.ent.x, hold ? 1 : 0]);
         withRun(run, () => rawPhysics.step(run.ent, DT, hold, true));
         run.frames++;
         const e = run.ent;
@@ -205,6 +207,8 @@ const LevelBuilder = (() => {
 
     // ---------- КУБ: ритм прыжков, орбов, батутов и платформ ----------
     const ORB_OF = { o: 'orb_yellow', k: 'orb_pink', r: 'orb_red' };
+    // Добавки к паузе у демонов, секунды
+    const OFFBEAT = [0, 0.1, 0, 0.05, 0.15, 0, 0.07];
     const ORB_WAIT = { o: 0.4, k: 0.34, r: 0.5, jump: 0.36 };
     const PAD_OF = { y: 'pad_yellow', Y: 'pad_red', i: 'pad_pink' };
 
@@ -296,35 +300,45 @@ const LevelBuilder = (() => {
         };
         const dress = (from, kind) => arcs.push({ from, to: run.ent.x, kind });
 
-        walk(Math.round(0.35 * 60));
+        // У демонов нет передышек: секция начинается почти сразу после портала
+        walk(Math.round((c.demon ? 0.14 : 0.35) * 60));
         const start = run.ent.x;
+        let beat = 0;
         for (const token of tokens) {
             c.token = token;
             const head = token[0];
             if (effect(c, run.ent.x + 4, head)) continue;
-            const pause = c.rest + (Number(token.match(/\d+/)?.[0] || 0)) * 0.1;
-            const word = token.replace(/\d+/g, '');
-            if (head >= '0' && head <= '9') { wait(Number(token) * 0.1); continue; }
+            let pause = c.rest + (Number(token.match(/\d+/)?.[0] || 0)) * 0.1;
+            let word = token.replace(/\d+/g, '');
+            if (head >= '0' && head <= '9') { wait(Number(token) * (c.demon ? 0.025 : 0.1)); continue; }
+            if (c.demon) {
+                // Ломаный ритм: паузы между нажатиями разные, поэтому просто держать кнопку нельзя
+                pause = c.rest + (Number(token.match(/\d+/)?.[0] || 0)) * 0.03 + OFFBEAT[(beat++ + c.spec.seed) % OFFBEAT.length];
+                // Вместо одиночных прыжков — связки с орбами
+                if (word === 'j' && c.rng() < 0.2 + c.k * 0.55) word = c.pick(['o', 'ok', 'k', 'ko']);
+                else if (word === 'o' && c.rng() < c.k) word = 'ok';
+            }
             wait(pause);
             const from = run.ent.x;
+            const act = word[0];
             const chain = word.slice(1);
             const orbs = () => {
                 let last = 'jump';
                 for (const ch of chain) {
                     if (!ORB_OF[ch]) continue;
-                    wait(ORB_WAIT[last]);
+                    wait(ORB_WAIT[last] * c.orbPace);
                     orb(ORB_OF[ch]);
                     last = ch;
                 }
             };
-            if (head === 'j' || head === 'w' || head === 'W') {
+            if (act === 'j' || act === 'w' || act === 'W') {
                 jump();
                 land();
-                dress(from, head === 'w' ? 'saw' : head === 'W' ? 'tow' : null);
-            } else if (ORB_OF[head]) {
+                dress(from, act === 'w' ? 'saw' : act === 'W' ? 'tow' : null);
+            } else if (ORB_OF[act]) {
                 jump();
-                wait(ORB_WAIT.jump);
-                orb(ORB_OF[head]);
+                wait(ORB_WAIT.jump * c.orbPace);
+                orb(ORB_OF[act]);
                 orbs();
                 land();
                 dress(from);
@@ -422,8 +436,9 @@ const LevelBuilder = (() => {
             dress(from);
         }
         dropPlatform();
-        walk(Math.round(0.25 * 60));
-        dressCube(c, run, surfaces, arcs, skin, start, run.ent.x - 2);
+        walk(Math.round((c.demon ? 0.08 : 0.25) * 60));
+        dressCube(c, run, surfaces, arcs, skin, start, run.ent.x - (c.demon ? 1 : 2));
+        if (c.demon) tighten(c, run, arcs);
         if (surfaces.length > 1) for (const s of surfaces.slice(1)) for (let x = s.from + 1; x < s.to; x += 5) if (s.y > 1) c.put(x, 0, 'deco_pillar', { h: s.y - 1, depth: 0 });
     }
 
@@ -496,6 +511,41 @@ const LevelBuilder = (() => {
         }
     }
 
+    // Демоны: зубцы под потолком прижимают дуги прыжков (прыгнуть раньше или позже уже нельзя)
+    // и орбы-обманки там, где нажимать не нужно
+    function tighten(c, run, arcs) {
+        const mt = Math.max(0.08, 10.8 * run.ent.speedMult * c.win / 2);
+        const spots = [...run.samples.values()].flat();
+        for (const arc of arcs) {
+            if (c.rng() > 0.35 + c.k * 0.65) continue;
+            const span = arc.to - arc.from;
+            for (const part of [0.12, 0.5, 0.86]) {
+                const x = Math.round(arc.from + span * part);
+                const here = spots.filter(s => Math.abs(s.x - x) < 0.8 && s.grav === 1);
+                if (!here.length) continue;
+                const top = Math.max(...here.map(s => s.y));
+                for (let y = Math.ceil(top + 0.4); y <= Math.min(8, top + 2); y++) {
+                    if (!place(c, run, x, y, part === 0.5 && c.rng() < 0.5 ? 'saw_small' : 'spike_down', mt, 0.04)) continue;
+                    if (y < 8) c.put(x, y + 1, 'deco_chain', { h: 8 - y, depth: 1 });
+                    break;
+                }
+            }
+        }
+        // Орб-обманка висит на пути в воздухе: лишнее нажатие рядом с ним уводит с маршрута
+        if (c.k < 0.45) return;
+        const pressed = c.guide.filter(g => g[1]).map(g => g[0]);
+        let last = -99;
+        for (const s of spots) {
+            if (s.ground || s.x - last < 26 - c.k * 12) continue;
+            const reach = 10.8 * run.ent.speedMult * 0.22;
+            const x = Math.round(s.x), y = Math.round(s.y);
+            if (y < 1 || y > 7 || Math.abs(s.x - x) > 0.3 || c.cells.has(x + ',' + y) || pressed.some(p => p > x - 1.2 - reach && p < x + 1.4)) continue;
+            c.cells.add(x + ',' + y);
+            c.put(x, y, c.pick(['orb_yellow', 'orb_red', 'orb_black', 'orb_pink']));
+            last = x;
+        }
+    }
+
     // ---------- ПОЛЁТ: трасса из высот, стены строятся вокруг неё ----------
     function flightSection(c, run, tokens, style) {
         const mode = run.ent.mode;
@@ -527,8 +577,9 @@ const LevelBuilder = (() => {
             }
         };
         if (mode === 'wave') { leg(4.5); leg(2.5); leg(4.5); leg(3); leg(4.5); }
-        else fly(y, 62);
-        const from = entry + v * 0.7;
+        else fly(y, c.demon ? 30 : 62);
+        const from = entry + v * (c.demon ? 0.32 : 0.7);
+        let previous = run.ent.y;
         for (const token of tokens) {
             if (effect(c, run.ent.x + 5, token[0])) continue;
             if (token === 'm' || token === 'M') {
@@ -539,8 +590,21 @@ const LevelBuilder = (() => {
             for (const ch of token) {
                 if (ch < '0' || ch > '9') { c.errors.push(`неизвестная высота: ${token}`); continue; }
                 let target = clamp(Number(ch), 1, 7);
+                // У демонов каждая точка маршрута требует действия: ровных участков нет
+                if (c.demon && mode !== 'wave' && Math.abs(target - previous) < 1.6) {
+                    const dir = target >= previous ? 1 : -1;
+                    target = previous + dir * 2;
+                    if (target < 1.5 || target > 6.5) target = previous - dir * 2;
+                }
+                previous = target;
                 if (mode === 'wave') {
                     const e = run.ent;
+                    // Длинные пролёты демонской волны режутся на два поворота: частота нажатий вместо размаха
+                    if (c.demon && Math.abs(target - e.y) > c.leg * 1.9) {
+                        const mid = (e.y + target) / 2;
+                        leg(mid + (target > e.y ? 0.5 : -0.5));
+                        leg(clamp(mid - (target > e.y ? 0.9 : -0.9), 1, 7));
+                    }
                     if (Math.abs(target - e.y) < c.leg) {
                         const dir = target >= e.y ? 1 : -1;
                         target = e.y + dir * c.leg;
@@ -551,8 +615,8 @@ const LevelBuilder = (() => {
             }
         }
         const to = run.ent.x;
-        const tail = Math.round(0.45 * 60);
-        if (mode === 'wave') { const end = run.ent.x + v * 0.45; while (run.ent.x < end) { leg(clamp(run.ent.y + 1.2, 1, 6.5)); leg(clamp(run.ent.y - 1.2, 1.5, 7)); } }
+        const tail = Math.round((c.demon ? 0.24 : 0.45) * 60);
+        if (mode === 'wave') { const end = run.ent.x + v * (c.demon ? 0.24 : 0.45); while (run.ent.x < end) { leg(clamp(run.ent.y + 1.2, 1, 6.5)); leg(clamp(run.ent.y - 1.2, 1.5, 7)); } }
         else fly(clamp(run.ent.y, 2, 5), tail);
         carve(c, run, style, mode, from, to);
     }
@@ -560,9 +624,11 @@ const LevelBuilder = (() => {
     function carve(c, run, style, mode, from, to) {
         const v = 10.8 * run.ent.speedMult;
         const mt = Math.max(0.1, v * c.win / 2 * (mode === 'ufo' ? 0.8 : 1));
-        const base = c.slack * (mode === 'wave' ? 0.85 : mode === 'ufo' ? 0.75 : 1) * (style === 'tunnel' ? 0.55 : 1);
-        const ramp = v * 0.8, a = Math.ceil(from), b = Math.floor(to);
-        const funnel = x => 7 * Math.max(0, 1 - (x - a) / ramp) + 5 * Math.max(0, 1 - (b - x) / (v * 0.3));
+        // Волне нужен запас на реакцию: её коридор не сужается до предела даже у демонов
+        const tight = c.slack * (mode === 'wave' ? 0.9 : mode === 'ufo' ? 0.75 : 1) * (style === 'tunnel' ? 0.55 : 1);
+        const base = mode === 'wave' ? Math.max(tight, c.demon ? 0.3 : 0.62) : tight;
+        const ramp = v * (c.demon ? 0.5 : 0.8), a = Math.ceil(from), b = Math.floor(to);
+        const funnel = x => (c.demon ? 5 : 7) * Math.max(0, 1 - (x - a) / ramp) + (c.demon ? 3 : 5) * Math.max(0, 1 - (b - x) / (v * (c.demon ? 0.18 : 0.3)));
         const bounds = [];
         for (let x = a; x <= b; x++) {
             let lo = 99, hi = -99;
@@ -663,6 +729,32 @@ const LevelBuilder = (() => {
                 }
             } else carpet(g);
         });
+        // У демонов коридор закрыт на всём протяжении: между воротами и пилами тоже нет свободного неба
+        if (c.demon) {
+            // НЛО прыгает дугами и не может лететь ровно: ему оставляется клетка сверху
+            const extra = Math.round(lerp(1.6, 0, c.k));
+            const roof = extra + (mode === 'ufo' ? 1 : 0);
+            bounds.forEach((g, i) => {
+                if (funnel(g.x) > 1.5) return;
+                const p = bounds[i - 1] || g, n = bounds[i + 1] || g;
+                const lo = g.fr - extra, hi = g.cr + roof;
+                if (lo >= 0) column(g.x, Math.max(0, Math.min(lo, p.fr - extra, n.fr - extra)), lo);
+                if (hi <= 8) column(g.x, hi, Math.min(8, Math.max(hi, p.cr + roof, n.cr + roof)));
+                if (g.x % 3 === 0) {
+                    if (lo >= -1 && lo < 7) put(g.x, lo + 1, 'spike_small');
+                    if (hi <= 9 && hi > 1) put(g.x, hi - 1, 'spike_small_down');
+                }
+            });
+        }
+        // Дыры в одну-две клетки внутри стен читаются как проход: закладываются
+        if (c.demon) {
+            const blocks = new Set(c.objs.filter(o => o.type.startsWith('block_')).map(o => o.x + ',' + o.y));
+            const has = (x, y) => y < 0 || y > 8 || blocks.has(x + ',' + y);
+            for (let x = a; x <= b; x++) for (let y = 0; y <= 8; y++) {
+                if (has(x, y) || !has(x, y - 1) || !(has(x, y + 1) || (!c.cells.has(x + ',' + (y + 1)) && has(x, y + 2)))) continue;
+                if ((y > 0 && y < 8) && put(x, y, c.block)) blocks.add(x + ',' + y);
+            }
+        }
         if (style === 'mines') scatter(['saw', 'saw_small', 'saw'], 2);
         else if (style === 'giants') scatter(['saw_big'], 3);
         else if (style === 'pendulum') { scatter(['saw_move', 'saw_orbit'], Math.max(3, P - 2), [2, 6]); scatter(['saw_small'], 4); }
@@ -678,11 +770,11 @@ const LevelBuilder = (() => {
         const v = 10.8 * run.ent.speedMult;
         const walk = n => { for (let i = 0; i < n; i++) { const s = step(c, run); if (i % 5 === 2) spot(c, s); } };
         const surfaces = [{ y: 0, up: true }, { y: 8, up: false }];
-        walk(Math.round(0.62 * 60));
+        walk(Math.round((c.demon ? 0.3 : 0.62) * 60));
         const start = run.ent.x;
         let shelf = 0;
         const flip = (kind, units) => {
-            const seconds = (mode === 'ball' ? 0.37 / Math.sqrt(run.ent.gscale) : 0.17) + c.win * 1.25 + c.rest * 0.5 + units * 0.07;
+            const seconds = (mode === 'ball' ? 0.37 / Math.sqrt(run.ent.gscale) : 0.17) + c.win * 1.25 + c.rest * 0.5 + units * (c.demon ? 0.07 - c.k * 0.045 : 0.07);
             if (kind === 'p') {
                 const o = c.put(Math.ceil(run.ent.x) + 1, run.ent.grav === 1 ? 0 : Math.round(run.ent.y), 'pad_blue');
                 run.sim.push(o); c.cells.add(o.x + ',' + o.y);
@@ -719,8 +811,8 @@ const LevelBuilder = (() => {
             }
         }
         if (run.ent.grav === -1) flip('', 1);
-        walk(Math.round(0.2 * 60));
-        const end = run.ent.x - 1;
+        walk(Math.round((c.demon ? 0.08 : 0.2) * 60));
+        const end = run.ent.x - (c.demon ? 0 : 1);
         const mt = Math.max(0.1, v * c.win / 2);
         const a = Math.floor(start), b = Math.floor(end);
         for (const s of surfaces) {
@@ -775,6 +867,34 @@ const LevelBuilder = (() => {
             if (!c.cells.has(x + ',' + y)) c.put(x, y, c.pick(c.style.decor));
         }
         for (let x = from + c.int(3, 9); x < to; x += c.int(14, 22)) c.put(x, c.int(3, 8), 'neon_orb_glow', { color: pal[0] });
+    }
+
+    // Многослойная архитектура: ступени горизонтальных неоновых блоков, башни, фермы и свечение на дальних планах.
+    // Своя случайность: убранство не меняет геометрию уровня. Всё лежит в слоях декора и рисуется под препятствиями
+    function layers(c, from, to, pal, index) {
+        const rng = seededRng(c.spec.seed * 31 + index * 977 + 5);
+        for (let i = 0; i < 4; i++) rng();
+        const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
+        const tone = () => rng() < 0.65 ? pal[0] : c.alt;
+        const add = (x, y, type, extra) => { if (x < to + 4) c.put(x, y, type, { color: tone(), ...extra }); };
+        // Лесенки из горизонтальных блоков
+        for (let x = from + int(0, 3); x < to; x += int(9, 13)) {
+            const y = int(1, 7), dir = rng() < 0.5 ? 1 : -1;
+            add(x, y, 'deco_block', { w: int(3, 6), h: 1, depth: 2 });
+            add(x + int(2, 3), y + dir, 'deco_block', { w: int(2, 4), h: 1, depth: 1 });
+            if (rng() < 0.6) add(x + int(4, 6), y + dir * 2, 'deco_bar', { w: int(2, 5), depth: 2 });
+        }
+        // Башни на горизонте
+        for (let x = from + int(2, 7); x < to; x += int(13, 18)) {
+            const h = int(2, 5);
+            add(x, 0, 'deco_block', { w: int(2, 4), h, depth: 2 });
+            add(x + 1, h, 'deco_block', { w: 1, h: int(1, 3), depth: 2 });
+        }
+        // Потолочные фермы и длинные неоновые балки
+        for (let x = from + int(1, 6); x < to; x += int(12, 17)) add(x, int(9, 10), 'deco_girder', { w: int(5, 9), depth: 1 });
+        for (let x = from + int(4, 10); x < to; x += int(11, 16)) add(x, int(2, 9), 'deco_bar', { w: int(6, 12), depth: 1 });
+        // Пятна света в глубине
+        for (let x = from + int(5, 12); x < to; x += int(17, 25)) add(x, int(2, 8), 'neon_orb_glow', { depth: 2 });
     }
 
     // Триггеры секции: смена палитры, появление объектов, камера и «фишки» уровня.
@@ -931,7 +1051,14 @@ const LevelBuilder = (() => {
         c.alt = PALETTES[spec.pal[spec.pal.length - 1]][0];
         c.section = 0;
         let speed = 1, mode = 'cube', gscale = 1;
+        // Демон начинается сразу: без долгого пустого разбега
+        if (c.demon) c.x = 7;
         for (const section of sections) {
+            if (c.demon) {
+                // На верхних рангах нет замедлений, а куб, шар и НЛО часто летят в тяжёлой гравитации
+                if (c.k > 0.6) section.flags = section.flags.replace('v', '').replace('m', '');
+                if (c.k > 0.7 && 'cube ball ufo'.includes(section.mode) && !section.flags.includes('m') && (section.index + spec.seed) % 3 !== 2) section.flags += 'h';
+            }
             c.section = section.index;
             c.mode = section.mode;
             c.block = c.style.blocks[(section.index + spec.seed) % c.style.blocks.length];
@@ -962,8 +1089,9 @@ const LevelBuilder = (() => {
             if (mini || run.ent.mini) c.put(c.x, 3, 'size_normal');
             direct(c, section, x0, c.x);
             decorate(c, x0, c.x, PALETTES[spec.pal[section.index % spec.pal.length]]);
+            layers(c, x0, c.x, PALETTES[spec.pal[section.index % spec.pal.length]], section.index);
             // Разбег перед следующей секцией: после полёта нужно успеть спуститься и осмотреться
-            c.x += Math.ceil(10.8 * speed * (flying ? 0.5 : 0.12)) + 2;
+            c.x += c.demon ? Math.ceil(10.8 * speed * (flying ? 0.24 : 0.04)) + 1 : Math.ceil(10.8 * speed * (flying ? 0.5 : 0.12)) + 2;
         }
         const last = c.x;
         // Три монеты на эталонном пути: по одной из начала, середины и конца
@@ -988,29 +1116,36 @@ const LevelBuilder = (() => {
         const placed = objects.filter(o => o.x >= 0 && o.x <= length && o.y >= 0 && o.y <= 11);
         // Триггер, чьей группе не досталось ни одного объекта, ничего не делает: убираем
         const groups = new Set(placed.map(o => o.group).filter(Boolean));
-        return { length, objects: placed.filter(o => !o.target || groups.has(o.target)), layout: sections.map(s => `${s.mode}.${s.style}`), errors: c.errors };
+        return { length, objects: placed.filter(o => !o.target || groups.has(o.target)), layout: sections.map(s => `${s.mode}.${s.style}`), errors: c.errors, guide: c.guide };
     }
 
     // Уровень, чья геометрия строится при первом обращении: физика к этому моменту уже загружена
     function lazy(meta, spec) {
         let built = null;
         const get = () => built || (built = build(spec));
-        return {
+        // guide — хореография эталонного игрока (положение, кнопка): нужна проверкам, в копию уровня не попадает
+        return Object.defineProperty({
             ...meta,
             script: spec.script,
             get length() { return get().length; },
             get objects() { return get().objects; },
             get layout() { return get().layout; },
             get buildErrors() { return get().errors; }
-        };
+        }, 'guide', { get: () => get().guide });
     }
 
     return { build, lazy, parse, tuning, PALETTES, MOTIFS: Object.keys(MOTIFS), THEMES: Object.keys(THEME_STYLE) };
 })();
 
 // Сложность 0..1 определяет окна нажатий, скорости и ширину коридоров
-function difficultyValue(diff, demonRank) {
-    if (demonRank) return 0.66 + 0.34 * Math.max(0, DEMON_RANKS.indexOf(demonRank)) / (DEMON_RANKS.length - 1);
+// У демонов две лестницы: до Extreme Demon — плавный разгон, начиная с него — резкий скачок.
+// floor поднимает отдельные уровни (рождественский и недельные демоны) не ниже указанной силы
+function difficultyValue(diff, demonRank, floor = 0) {
+    if (demonRank) {
+        const rank = Math.max(0, DEMON_RANKS.indexOf(demonRank)), top = DEMON_RANKS.indexOf('Extreme Demon');
+        const k = rank < top ? 0.34 + rank * 0.032 : 0.76 + 0.24 * (rank - top) / (DEMON_RANKS.length - 1 - top);
+        return 0.66 + 0.34 * Math.max(k, floor);
+    }
     return { Easy: 0.02, Normal: 0.11, Hard: 0.27, Harder: 0.4, Insane: 0.55 }[diff] ?? 0.2;
 }
 
@@ -1022,7 +1157,8 @@ function parseScript(line) {
 
 function generateOfficialLevels() {
     const make = (meta, line, seed) => {
-        const spec = { ...parseScript(line), seed, D: difficultyValue(meta.diff, meta.demonRank) };
+        // Santa's Extreme Gift — первый демон в списке: он сразу настоящий Extreme
+        const spec = { ...parseScript(line), seed, D: difficultyValue(meta.diff, meta.demonRank, meta.isXmas ? 0.86 : 0) };
         return LevelBuilder.lazy({ ...meta, name: spec.name, theme: spec.theme }, spec);
     };
     const list = [];

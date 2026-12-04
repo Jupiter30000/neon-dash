@@ -386,3 +386,6 @@ body.mh-hidehud #mhButton { opacity: 0.3; }
 
 /* Все шесть разделов магазина видны и на узком телефоне */
 #garageScreen .gg-tabs { flex-wrap: wrap; overflow: visible; }
+
+/* Название уровня и проценты читаются и на фоне светлого потолка */
+#playingLevelTitle, #playingProgressText { text-shadow: 0 0 3px #020617, 0 1px 2px #020617, 0 0 10px #020617; }

@@ -218,10 +218,14 @@ function blockSprite(type, cell, accent, edges) {
     const pad = Math.ceil(cell * 0.4);
     return materialSprite(`b|${type}|${cell}|${edge}|${edges}`, cell + pad * 2, cell + pad * 2, g => {
         g.translate(pad, pad);
-        // Мягкая тень под нависающим блоком
+        // Свет падает сверху слева: открытые нижняя и правая грани отбрасывают мягкую тень
         if (edges & 4) {
-            g.fillStyle = linearFill(g, 0, cell, 0, cell + pad, [[0, 'rgba(0,0,0,0.45)'], [1, 'rgba(0,0,0,0)']]);
-            g.fillRect(2, cell, cell - 2, pad);
+            g.fillStyle = linearFill(g, 0, cell, 0, cell + pad, [[0, 'rgba(0,0,0,0.55)'], [0.4, 'rgba(0,0,0,0.22)'], [1, 'rgba(0,0,0,0)']]);
+            drawPolygon(g, [[2, cell], [cell, cell], [cell + pad * 0.6, cell + pad], [pad * 0.7, cell + pad]]); g.fill();
+        }
+        if (edges & 2) {
+            g.fillStyle = linearFill(g, cell, 0, cell + pad, 0, [[0, 'rgba(0,0,0,0.42)'], [1, 'rgba(0,0,0,0)']]);
+            drawPolygon(g, [[cell, 2], [cell + pad, pad * 0.7], [cell + pad, cell + pad * 0.6], [cell, cell]]); g.fill();
         }
         g.fillStyle = linearFill(g, 0, 0, cell * 0.35, cell, [[0, top], [1, bottom]]);
         g.fillRect(0, 0, cell, cell);
@@ -233,6 +237,13 @@ function blockSprite(type, cell, accent, edges) {
         face([[0, 0], [b, b], [b, cell - b], [0, cell]], `rgba(255,255,255,${edges & 8 ? 0.2 : 0.05})`);
         face([[cell, 0], [cell, cell], [cell - b, cell - b], [cell - b, b]], 'rgba(0,0,0,0.32)');
         face([[0, cell], [b, cell - b], [cell - b, cell - b], [cell, cell]], 'rgba(0,0,0,0.5)');
+        // Блик источника света и затенение в дальнем углу
+        if (edges & 9) {
+            g.fillStyle = radialFill(g, cell * 0.18, cell * 0.12, 1, cell * 0.8, [[0, 'rgba(255,255,255,0.22)'], [1, 'rgba(255,255,255,0)']]);
+            g.fillRect(0, 0, cell, cell);
+        }
+        g.fillStyle = radialFill(g, cell, cell, cell * 0.1, cell * 1.05, [[0, 'rgba(0,0,10,0.3)'], [1, 'rgba(0,0,10,0)']]);
+        g.fillRect(0, 0, cell, cell);
         // Глубина толщи стены: чем меньше открытых граней, тем темнее
         if (!edges) { g.fillStyle = 'rgba(1,3,12,0.5)'; g.fillRect(0, 0, cell, cell); }
         g.strokeStyle = edge;
@@ -260,6 +271,13 @@ function spikeSprite(type, cell) {
         g.translate(pad, pad);
         if (down) { g.translate(0, cell); g.scale(1, -1); }
         const tip = cell - cell * tall + 3, half = cell / 2;
+        // Отброшенная тень: смещена от источника света и размыта один раз, в спрайте
+        g.save();
+        g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = cell * 0.22 * SPRITE_RES;
+        g.shadowOffsetX = cell * 0.16 * SPRITE_RES; g.shadowOffsetY = (down ? -1 : 1) * cell * 0.05 * SPRITE_RES;
+        g.fillStyle = '#12040a';
+        drawPolygon(g, [[4, cell - 1], [half, tip + 2], [cell - 4, cell - 1]]); g.fill();
+        g.restore();
         // Красное свечение отделяет опасность от любого декора
         g.fillStyle = radialFill(g, half, cell, 2, cell * 0.8, [[0, 'rgba(244,63,94,0.55)'], [1, 'rgba(244,63,94,0)']]);
         g.fillRect(-pad, -pad, cell + pad * 2, cell + pad);
@@ -294,8 +312,26 @@ function sawSprite(type, cell) {
     });
 }
 
+// Мягкое тёмное пятно: тени пил, орбов, игрока и предметов на дороге
+function softShadow() {
+    return materialSprite('shadow', 64, 64, g => {
+        g.fillStyle = radialFill(g, 32, 32, 4, 32, [[0, 'rgba(0,0,0,0.85)'], [0.55, 'rgba(0,0,0,0.4)'], [1, 'rgba(0,0,0,0)']]);
+        g.fillRect(0, 0, 64, 64);
+    });
+}
+
+function drawDropShadow(g, cx, cy, w, h, alpha) {
+    const keep = g.globalAlpha;
+    g.globalAlpha = keep * alpha;
+    g.drawImage(softShadow(), cx - w / 2, cy - h / 2, w, h);
+    g.globalAlpha = keep;
+}
+
 function drawSaw(g, type, cx, cy, cell, time) {
     const img = sawSprite(type, cell), size = img.width / SPRITE_RES;
+    // Тень не вращается вместе с диском
+    const r = cell * (SAW_RADIUS[type] + 0.1);
+    drawDropShadow(g, cx + cell * 0.18, cy + cell * 0.2, r * 2.5, r * 2.5, 0.7);
     g.save();
     g.translate(cx, cy);
     g.rotate(time * (type === 'saw_big' ? 4 : 7));
@@ -306,14 +342,29 @@ function drawSaw(g, type, cx, cy, cell, time) {
 function orbSprite(type, cell) {
     const color = ORB_COLORS[type] || '#facc15', size = Math.ceil(cell * 2);
     return materialSprite(`o|${type}|${cell}`, size, size, g => {
-        const c = size / 2;
-        g.fillStyle = radialFill(g, c, c, cell * 0.2, c, [[0, color], [0.45, color + '66'], [1, color + '00']]);
+        const c = size / 2, r = cell * 0.34;
+        // Тень под шаром, затем ореол
+        g.fillStyle = radialFill(g, c + cell * 0.16, c + cell * 0.2, r * 0.5, r * 1.8, [[0, 'rgba(0,0,0,0.55)'], [1, 'rgba(0,0,0,0)']]);
         g.fillRect(0, 0, size, size);
-        g.fillStyle = radialFill(g, c - cell * 0.12, c - cell * 0.14, 1, cell * 0.42, [[0, '#ffffff'], [0.35, color], [1, '#0b1020']]);
-        drawCircle(g, c, c, cell * 0.34); g.fill();
-        g.strokeStyle = type === 'orb_black' ? '#f43f5e' : '#ffffff'; g.lineWidth = 2;
-        drawCircle(g, c, c, cell * 0.44); g.stroke();
-        g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.ellipse(c - cell * 0.12, c - cell * 0.17, cell * 0.1, cell * 0.06, -0.6, 0, Math.PI * 2); g.fill();
+        g.fillStyle = radialFill(g, c, c, cell * 0.2, c, [[0, color], [0.45, color + '55'], [1, color + '00']]);
+        g.fillRect(0, 0, size, size);
+        // Объёмный шар: свет сверху слева, тёмный край, цветной отсвет снизу справа
+        g.fillStyle = radialFill(g, c - r * 0.42, c - r * 0.48, 0, r * 1.75, [[0, '#ffffff'], [0.2, color], [0.68, color], [1, '#050816']]);
+        drawCircle(g, c, c, r); g.fill();
+        g.fillStyle = radialFill(g, c, c, r * 0.45, r, [[0, 'rgba(2,6,23,0)'], [1, 'rgba(2,6,23,0.55)']]);
+        g.fill();
+        g.save(); drawCircle(g, c, c, r); g.clip();
+        g.globalCompositeOperation = 'lighter';
+        g.fillStyle = radialFill(g, c + r * 0.45, c + r * 0.72, 0, r * 0.8, [[0, color + 'dd'], [1, color + '00']]);
+        g.fillRect(c - r, c - r, r * 2, r * 2);
+        g.restore();
+        // Стеклянное кольцо: яркое со стороны света
+        const rim = type === 'orb_black' ? '#f43f5e' : '#ffffff';
+        g.strokeStyle = linearFill(g, c - r, c - r, c + r, c + r, [[0, rim], [0.55, color], [1, rim + '88']]);
+        g.lineWidth = 2.4;
+        drawCircle(g, c, c, cell * 0.45); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(c - r * 0.36, c - r * 0.48, r * 0.3, r * 0.18, -0.65, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.6)'; drawCircle(g, c + r * 0.38, c + r * 0.42, r * 0.09); g.fill();
         if (type.startsWith('orb_dash')) {
             const dy = type === 'orb_dash_up' ? -0.16 : type === 'orb_dash_down' ? 0.16 : 0;
             g.strokeStyle = '#0f172a'; g.lineWidth = 3;
@@ -584,7 +635,8 @@ function drawWorldObject(g, obj, sx, sy, cell) {
         }
     } else if (type === 'neon_orb_glow') {
         g.globalCompositeOperation = 'lighter';
-        g.globalAlpha *= 0.75;
+        // Свет на дальнем плане приглушён, чтобы не путаться с орбами
+        g.globalAlpha *= obj.depth === 2 ? 0.34 : 0.75;
         g.drawImage(glowSprite(obj.color || neonAccent), sx + half - cell * 1.5, sy - half - cell * 1.5, cell * 3, cell * 3);
         g.drawImage(glowSprite('#ffffff'), sx + half - cell * 0.4, sy - half - cell * 0.4, cell * 0.8, cell * 0.8);
     } else {

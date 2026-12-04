@@ -2,7 +2,8 @@
 // Собственные Daily и Weekly уровни: у каждого свой авторский сценарий (формат описан в levels.js)
 const WEEKLY_LEVELS = (() => {
     const make = (id, kind, diff, stars, line, seed, demonRank = null) => {
-        const spec = { ...parseScript(line), seed, D: difficultyValue(diff, demonRank) };
+        // Недельные демоны — все уровня Extreme и выше
+        const spec = { ...parseScript(line), seed, D: difficultyValue(diff, demonRank, 0.82) };
         const meta = { id, kind, name: spec.name, diff: demonRank || diff, demonRank, stars, theme: spec.theme, rewarded: true, tier: demonRank ? 'demon' : stars >= 5 ? 'hard' : 'easy' };
         return LevelBuilder.lazy(meta, spec);
     };

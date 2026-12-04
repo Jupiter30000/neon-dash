@@ -87,10 +87,17 @@ function buildStage(level) {
         o.edges = (solid.has(o.x + ',' + (o.y + 1)) ? 0 : 1) | (solid.has((o.x + 1) + ',' + o.y) ? 0 : 2)
             | (o.y === 0 || solid.has(o.x + ',' + (o.y - 1)) ? 0 : 4) | (solid.has((o.x - 1) + ',' + o.y) ? 0 : 8);
     }
+    // Высоты блоков по столбцам: на них ложится тень игрока
+    const columns = new Map();
+    for (const o of level.objects) {
+        if (!o.type.startsWith('block_') || o.rig) continue;
+        if (!columns.has(o.x)) columns.set(o.x, []);
+        columns.get(o.x).push(o.y);
+    }
     const layers = [[], [], []];
     for (const o of level.deco || []) layers[Math.max(0, Math.min(2, o.depth ?? (o.type.startsWith('decor_') ? 1 : 0)))].push(o);
     for (const list of layers) list.sort((a, b) => a.x - b.x);
-    return { triggers, layers, objects: level.objects.filter(o => !o.type.startsWith('trig_')) };
+    return { triggers, layers, columns, objects: level.objects.filter(o => !o.type.startsWith('trig_')) };
 }
 
 const stageList = (stage, type) => stage.triggers.get(type) || [];
@@ -415,6 +422,18 @@ function drawVignette(g, W, H) {
         grad.addColorStop(1, 'rgba(0,0,6,0.5)');
         v.fillStyle = grad;
         v.fillRect(0, 0, W, H);
+        // Направленный свет: тёплый блик из левого верхнего угла и тень в противоположном
+        const sun = v.createRadialGradient(W * 0.08, -H * 0.15, 0, W * 0.08, -H * 0.15, Math.max(W, H) * 0.85);
+        sun.addColorStop(0, 'rgba(255,244,214,0.17)');
+        sun.addColorStop(0.5, 'rgba(190,220,255,0.05)');
+        sun.addColorStop(1, 'rgba(190,220,255,0)');
+        v.fillStyle = sun;
+        v.fillRect(0, 0, W, H);
+        const shade = v.createLinearGradient(W * 0.4, H * 0.35, W, H);
+        shade.addColorStop(0, 'rgba(0,0,12,0)');
+        shade.addColorStop(1, 'rgba(0,0,12,0.28)');
+        v.fillStyle = shade;
+        v.fillRect(0, 0, W, H);
         vignette = { key, canvas };
     }
     g.drawImage(vignette.canvas, 0, 0, W, H);
@@ -673,16 +692,37 @@ function drawReflections(g, stage, camCells, groundY, cell, W, playerX) {
     g.restore();
 }
 
+// Контактные тени низких предметов на дороге
+function drawContactShadows(g, stage, camCells, groundY, cell, W, playerX) {
+    for (const o of stage.objects) {
+        if (o.y > 2 || o.dyn || o.x < camCells - 2 || o.x > camCells + W / cell + 2 || !/^(block_|spike|saw|orb_)/.test(o.type) || o.type.endsWith('_down')) continue;
+        if ((o.y && stage.columns.get(o.x)?.includes(o.y - 1)) || isToggledOff(o, playerX)) continue;
+        const height = Math.max(0, o.y + objectOffsetY(o, playerX));
+        drawDropShadow(g, (o.x - camCells + 0.68) * cell, groundY + 4, cell * (1.7 + height * 0.3), cell * 0.42, 0.75 / (1 + height * 0.7));
+    }
+}
+
+// Тень игрока на ближайшей опоре в сторону гравитации: по ней видно высоту
+function drawSupportShadow(g, stage, drawX, drawY, camCells, groundY, cell, grav) {
+    let surface = grav === 1 ? 0 : 9;
+    for (const x of [Math.floor(drawX), Math.ceil(drawX)]) {
+        for (const y of stage.columns.get(x) || []) {
+            if (grav === 1 && y + 1 <= drawY + 0.25) surface = Math.max(surface, y + 1);
+            else if (grav !== 1 && y >= drawY + 0.75) surface = Math.min(surface, y);
+        }
+    }
+    const gap = Math.max(0, grav === 1 ? drawY - surface : surface - drawY - 1);
+    if (gap > 5) return;
+    const k = 1 - gap / 6;
+    drawDropShadow(g, (drawX - camCells + 0.62) * cell, groundY - surface * cell + 2 * grav, cell * 1.5 * (0.5 + 0.5 * k), cell * 0.34, k);
+}
+
 // Игрок светится: ореол, тень и блик на дороге
 function drawPlayerLight(g, px, py, groundY, cell, height, pulse) {
     const near = clamp(1 - height / 5, 0, 1);
     g.save();
-    if (near > 0) {
-        g.fillStyle = `rgba(0,0,0,${0.4 * near})`;
-        g.beginPath();
-        g.ellipse(px, groundY + 3, cell * 0.5 * (0.6 + 0.4 * near), cell * 0.1, 0, 0, Math.PI * 2);
-        g.fill();
-    }
+    // Отброшенная тень позади, со стороны, противоположной свету
+    drawDropShadow(g, px + cell * 0.2, py + cell * 0.2, cell * 1.5, cell * 1.5, 0.45);
     g.globalCompositeOperation = 'lighter';
     const sprite = glowSprite(userStats.primaryColor);
     g.globalAlpha = 0.2 + 0.1 * pulse;
@@ -819,6 +859,7 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
 
     drawReflections(ctx, stage, viewCamX, groundY, cell, W, drawX);
     drawDecoLayer(ctx, stage, 0, viewCamX, groundY, cell, W, drawX);
+    drawContactShadows(ctx, stage, viewCamX, groundY, cell, W, drawX);
     if (objectsDrawCoins === null) objectsDrawCoins = /coin/.test(String(drawWorldObject));
     const minVisX = viewCamX - 12;
     const maxVisX = viewCamX + W / cell + 12;
@@ -876,6 +917,7 @@ function renderLevel(W, H, cell, groundY, alpha, dt) {
         const px = heroX;
         const py = heroY;
         const skin = selectedSkinFor(player.mode);
+        drawSupportShadow(ctx, stage, drawX, drawY, viewCamX, groundY, cell, player.grav);
         drawPlayerLight(ctx, px, py, groundY, cell, drawY, pulse);
         if (state.trail && !mhState.noParticles) drawForcedTrail(ctx, state.trail.color || userStats.primaryColor, viewCamX, groundY, cell, px, py);
         drawTrail(ctx, px, py, viewCamX, groundY, cell, skin);

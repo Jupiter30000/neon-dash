@@ -239,6 +239,9 @@ const GRAVITY_GATES = { grav_low: 0.65, grav_high: 1.4, grav_std: 1 };
 // Корабль разгоняется мягко; при смене направления тяга чуть сильнее, чтобы он слушался
 const SHIP = { up: 25.0, down: 22.0, limit: 8.4, brake: 1.35 };
 const UFO = { gravity: 31.0, hop: 8.9, miniHop: 7.8, fall: 12.0 };
+// Волна меняет направление не мгновенно: скорость за 0.13–0.15 с плавно переходит с «вверх» на «вниз»,
+// поэтому есть время увидеть поворот и выровняться
+const WAVE = { speed: 10.2, accel: 152, miniSpeed: 16.5, miniAccel: 260 };
 const SPEED_PORTALS = { speed_slow: 0.8, speed_normal: 1.0, speed_fast: 1.25, speed_faster: 1.5, speed_fastest: 1.8 };
 
 // Раскладывает запущенный уровень: декор отдельно, группы связаны с триггерами
@@ -428,7 +431,12 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
             ent.vy = Math.max(-limit, Math.min(limit, ent.vy));
         } else if (ent.mode === 'wave') {
             // Мини-волна летит круче
-            ent.vy = (holding ? 1 : -1) * (ent.mini ? 19.0 : 11.2) * ent.grav;
+            const limit = ent.mini ? WAVE.miniSpeed : WAVE.speed;
+            const change = (ent.mini ? WAVE.miniAccel : WAVE.accel) * dt;
+            const target = (holding ? limit : -limit) * ent.grav;
+            // Толчки орбов, батутов и прежнего режима сверх скорости волны отбрасываются
+            const vy = Math.max(-limit, Math.min(limit, ent.vy));
+            ent.vy = vy + Math.max(-change, Math.min(change, target - vy));
         } else {
             // Гравитация для Cube, Ball, UFO, Spider
             if (holding && ent.mode === 'cube' && ent.onGround) {
@@ -478,8 +486,11 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
                 if (PLAYER_MODES.includes(nextMode) && ent.mode !== nextMode) {
                     ent.mode = nextMode;
                     ent.grav = 1;
-                    // Волна гибнет на полу и потолке: даём запас на входе
-                    if (nextMode === 'wave') ent.y = Math.max(1.5, Math.min(6.5, ent.y));
+                    // Волна гибнет на полу и потолке: даём запас на входе, а падение куба или корабля гасим
+                    if (nextMode === 'wave') {
+                        ent.y = Math.max(1.5, Math.min(6.5, ent.y));
+                        ent.vy = Math.max(-3, Math.min(3, ent.vy));
+                    }
                 }
             } else if (obj.type.startsWith('speed_')) {
                 ent.speedMult = SPEED_PORTALS[obj.type] || 1;
@@ -600,7 +611,8 @@ function stepEntityPhysics(ent, dt, holding, isSim = false) {
 
     // Чёткое вращение по режимам
     if (ent.mode === 'wave') {
-        ent.rot = ent.vy > 0.1 ? -45 : ent.vy < -0.1 ? 45 : 0;
+        // Нос поворачивается вместе со скоростью
+        ent.rot = -45 * Math.max(-1, Math.min(1, ent.vy / (ent.mini ? WAVE.miniSpeed : WAVE.speed)));
     } else if (ent.mode === 'ship' || ent.mode === 'ufo') {
         ent.rot = Math.max(-32, Math.min(32, -ent.vy * 2.5));
     } else if (ent.mode === 'ball') {
