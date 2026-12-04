@@ -4,12 +4,12 @@
 // =========================================================
 const DOWNLOADS = {
     windows: {
-        title: 'Windows', file: 'NEON-DASH-Windows.zip', size: 160,
+        title: 'Windows 10/11, 64 бита (Intel или AMD)', file: 'NEON-DASH-Windows-Setup.exe', size: 100, zip: 'NEON-DASH-Windows.zip',
         steps: [
-            'Файл NEON-DASH-Windows.zip сохранится в папку «Загрузки».',
-            'Нажмите на него правой кнопкой и выберите «Извлечь всё». Укажите любую свою папку, например C:\\Games\\NEON DASH.',
-            'В этой папке запустите «NEON DASH.exe»: этот один файл запускает всё остальное. Не выносите его из папки, ярлык можно сделать на рабочий стол.',
-            'Если Windows покажет синее окно защиты: «Подробнее», затем «Выполнить в любом случае». Приложение не имеет платной подписи издателя.'
+            'Файл NEON-DASH-Windows-Setup.exe сохранится в папку «Загрузки».',
+            'Запустите его двойным щелчком. Если появится синее окно защиты: «Подробнее», затем «Выполнить в любом случае». У приложения нет платной подписи издателя.',
+            'В установщике нажмите «Далее» и выберите папку кнопкой «Обзор». По умолчанию это ваша папка программ, права администратора не нужны.',
+            'Игра появится на рабочем столе и в меню «Пуск». Удаляется через «Параметры», «Приложения».'
         ]
     },
     macArm: { title: 'Mac: Apple Silicon (M1 и новее)', file: 'NEON-DASH-Mac-Apple-Silicon.zip', size: 120 },
@@ -49,7 +49,13 @@ function openDownloadModal() {
         link.href = `https://github.com/${REPO}/releases/latest/download/${item.file}`;
         const list = el('ol', 'list-decimal pl-5 space-y-1 text-sm text-slate-200');
         for (const step of item.steps || macSteps(item.file)) list.append(el('li', '', step));
-        info.replaceChildren(link, list, el('p', 'text-xs text-slate-400', 'Прогресс в приложении хранится отдельно от прогресса на сайте.'));
+        const extra = [];
+        if (item.zip) {
+            const zip = el('a', 'block text-center text-sm font-bold text-cyan-300 underline', 'Без установки: скачать архив (распаковать в свою папку и запустить «NEON DASH.exe»)');
+            zip.href = `https://github.com/${REPO}/releases/latest/download/${item.zip}`;
+            extra.push(zip);
+        }
+        info.replaceChildren(link, list, ...extra, el('p', 'text-xs text-slate-400', 'Прогресс в приложении хранится отдельно от прогресса на сайте.'));
     };
     const chooseMac = () => info.replaceChildren(
         el('p', 'text-sm font-bold text-slate-200', 'Какой у вас Mac? Меню Apple, «Об этом Mac»: если написано «Чип Apple M…», это Apple Silicon.'),

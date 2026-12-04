@@ -28,10 +28,34 @@ jobs:
       - run: npm install --no-save @electron/packager
       - run: echo "ELECTRON_VERSION=$(npm view electron version)" >> "$GITHUB_ENV"
       - run: node scripts/package-desktop.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apps
+          path: release
+          compression-level: 0
+          retention-days: 3
+
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps
+          path: release
+      - name: Проверить запуск на Windows и собрать установщик
+        shell: pwsh
+        run: ./desktop/test-windows.ps1
       - name: Выложить файлы в релиз
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view app >/dev/null 2>&1 || gh release create app --title "NEON DASH: приложения" --notes "Приложения для Windows и Mac. Обновляются автоматически." --target "$GITHUB_SHA"
-          gh release upload app release/*.zip --clobber
+          gh release upload app release/*.zip release/*.exe --clobber
           gh release edit app --latest
