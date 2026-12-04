@@ -4,7 +4,7 @@
 // =========================================================
 const DOWNLOADS = {
     windows: {
-        title: 'Windows 10/11, 64 бита (Intel или AMD)', file: 'NEON-DASH-Windows-Setup.exe', size: 100, zip: 'NEON-DASH-Windows.zip',
+        title: 'Windows 10/11, 64 бита (Intel или AMD)', file: 'NEON-DASH-Windows-Setup.exe', size: 116, zip: 'NEON-DASH-Windows.zip',
         steps: [
             'Файл NEON-DASH-Windows-Setup.exe сохранится в папку «Загрузки».',
             'Запустите его двойным щелчком. Если появится синее окно защиты: «Подробнее», затем «Выполнить в любом случае». У приложения нет платной подписи издателя.',
