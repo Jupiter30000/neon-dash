@@ -29,9 +29,11 @@ Test-Game "$app/NEON DASH.exe"
 
 $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
 if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress | Out-Null }
-node desktop/nsis-files.mjs $app "$work/uninstall-files.nsh"
-$setup = Join-Path (Get-Location) 'release/NEON-DASH-Windows-Setup.exe'
-& $makensis /V2 /INPUTCHARSET UTF8 "/DAPPDIR=$app" "/DICON=$(Resolve-Path release/icon.ico)" "/DFILELIST=$work/uninstall-files.nsh" "/DOUTFILE=$setup" desktop/installer.nsi
+# NSIS не находит пути с прямой косой чертой
+$list = Join-Path $work 'uninstall-files.nsh'
+node desktop/nsis-files.mjs $app $list
+$setup = Join-Path (Get-Location) 'release\NEON-DASH-Windows-Setup.exe'
+& $makensis /V2 /INPUTCHARSET UTF8 "/DAPPDIR=$app" "/DICON=$(Resolve-Path release/icon.ico)" "/DFILELIST=$list" "/DOUTFILE=$setup" desktop/installer.nsi
 if ($LASTEXITCODE -ne 0) { throw 'makensis завершился с ошибкой' }
 
 # Тихая установка в папку с пробелами, запуск и удаление; чужой файл рядом должен уцелеть
