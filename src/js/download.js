@@ -4,7 +4,7 @@
 // =========================================================
 const DOWNLOADS = {
     windows: {
-        title: 'Windows', file: 'NEON-DASH-Windows.zip',
+        title: 'Windows', file: 'NEON-DASH-Windows.zip', size: 160,
         steps: [
             'Файл NEON-DASH-Windows.zip сохранится в папку «Загрузки».',
             'Нажмите на него правой кнопкой и выберите «Извлечь всё». Укажите любую свою папку, например C:\\Games\\NEON DASH.',
@@ -12,8 +12,8 @@ const DOWNLOADS = {
             'Если Windows покажет синее окно защиты: «Подробнее», затем «Выполнить в любом случае». Приложение не имеет платной подписи издателя.'
         ]
     },
-    macArm: { title: 'Mac: Apple Silicon (M1 и новее)', file: 'NEON-DASH-Mac-Apple-Silicon.zip' },
-    macIntel: { title: 'Mac: процессор Intel', file: 'NEON-DASH-Mac-Intel.zip' }
+    macArm: { title: 'Mac: Apple Silicon (M1 и новее)', file: 'NEON-DASH-Mac-Apple-Silicon.zip', size: 120 },
+    macIntel: { title: 'Mac: процессор Intel', file: 'NEON-DASH-Mac-Intel.zip', size: 127 }
 };
 const macSteps = file => [
     `Файл ${file} сохранится в папку «Загрузки».`,
@@ -45,7 +45,7 @@ function openDownloadModal() {
     };
     const show = (key) => {
         const item = DOWNLOADS[key];
-        const link = el('a', 'block text-center w-full px-4 py-3 rounded-2xl bg-lime-400 text-slate-950 font-black text-sm', `Скачать: ${item.title} (около 120 МБ)`);
+        const link = el('a', 'block text-center w-full px-4 py-3 rounded-2xl bg-lime-400 text-slate-950 font-black text-sm', `Скачать: ${item.title} (около ${item.size} МБ)`);
         link.href = `https://github.com/${REPO}/releases/latest/download/${item.file}`;
         const list = el('ol', 'list-decimal pl-5 space-y-1 text-sm text-slate-200');
         for (const step of item.steps || macSteps(item.file)) list.append(el('li', '', step));
